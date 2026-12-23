@@ -262,7 +262,7 @@ export const INTEGRATION_CATEGORY_META: Record<
     description: 'Connect transactional email gateways for invoices, alerts, and digests.',
   },
   messaging: {
-    title: 'Messaging',
+    title: 'Messaging Gateway',
     titleAr: 'بوابة الرسائل',
     description: 'SMS OTP and WhatsApp delivery notification providers.',
   },
