@@ -30,10 +30,11 @@ import {
   type IntegrationCategoryId,
   type IntegrationConnector,
   type MapPlatformId,
+  type PosAccountConnection,
 } from '../../../data/platformSettingsStore';
 import type { AppLanguage } from '../../../types';
 import { AppModal } from '../../AppModal';
-import { PageHeader } from '../../DataPrimitives';
+import { PageHeader, PaginationBar } from '../../DataPrimitives';
 import { useToast } from '../../ToastContext';
 
 interface IntegrationCategoryViewProps {
@@ -237,6 +238,21 @@ export function IntegrationCategoryView({
   const [gatewayViewMode, setGatewayViewMode] = useState<'list' | 'add' | 'configure'>('list');
   const [gatewayBackTarget, setGatewayBackTarget] = useState<'list' | 'add'>('add');
 
+  // POS provider detail table sub-screen (e.g. < CloudWaitress + New)
+  const [activePosConnector, setActivePosConnector] = useState<IntegrationConnector | null>(null);
+  const [posPage, setPosPage] = useState(1);
+  const [posPageSize, setPosPageSize] = useState(15);
+  const [posModalOpen, setPosModalOpen] = useState(false);
+  const [editingPos, setEditingPos] = useState<PosAccountConnection | null>(null);
+  const [posNameInput, setPosNameInput] = useState('');
+  const [posUsername, setPosUsername] = useState('');
+  const [posService, setPosService] = useState('Direct Delivery');
+  const [posOrderType, setPosOrderType] = useState('Ondemand');
+  const [posPickupAddress, setPosPickupAddress] = useState('');
+  const [posVehicleType, setPosVehicleType] = useState('Bike');
+  const [posPaymentMethod, setPosPaymentMethod] = useState('Wallet');
+  const [posPaymentStatus, setPosPaymentStatus] = useState<'Paid' | 'Unpaid' | 'Pending'>('Paid');
+
   // Tile connector config modal
   const [editing, setEditing] = useState<IntegrationConnector | null>(null);
   const [draftEnv, setDraftEnv] = useState<'Sandbox' | 'Production'>('Sandbox');
@@ -257,6 +273,7 @@ export function IntegrationCategoryView({
 
   useEffect(() => {
     setGatewayViewMode('list');
+    setActivePosConnector(null);
     setSearch('');
     setOpenMenuId(null);
   }, [category]);
@@ -309,6 +326,97 @@ export function IntegrationCategoryView({
       savePlatformSettingsStore(next);
       return next;
     });
+  };
+
+  const activePosRows = useMemo(() => {
+    if (!activePosConnector) return [];
+    return store.posConnections.filter((row) => row.connectorId === activePosConnector.id);
+  }, [store.posConnections, activePosConnector]);
+
+  const pagedPosRows = useMemo(
+    () => activePosRows.slice((posPage - 1) * posPageSize, posPage * posPageSize),
+    [activePosRows, posPage, posPageSize],
+  );
+
+  const openPosModal = (row: PosAccountConnection | null) => {
+    setEditingPos(row);
+    setPosNameInput(row?.name ?? '');
+    setPosUsername(row?.username ?? '');
+    setPosService(row?.service ?? 'Direct Delivery');
+    setPosOrderType(row?.orderType ?? 'Ondemand');
+    setPosPickupAddress(row?.pickupAddress ?? '');
+    setPosVehicleType(row?.vehicleType ?? 'Bike');
+    setPosPaymentMethod(row?.paymentMethod ?? 'Wallet');
+    setPosPaymentStatus(row?.paymentStatus ?? 'Paid');
+    setPosModalOpen(true);
+    setOpenMenuId(null);
+  };
+
+  const handleSavePosConnection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePosConnector || !posNameInput.trim()) return;
+    const ts = formatNowTimestamp();
+    const rec: PosAccountConnection = {
+      id: editingPos?.id ?? `pos-acc-${Date.now()}`,
+      connectorId: activePosConnector.id,
+      posName: activePosConnector.name,
+      name: posNameInput.trim(),
+      username: posUsername.trim() || '-',
+      service: posService.trim() || 'Direct Delivery',
+      orderType: posOrderType.trim() || 'Ondemand',
+      pickupAddress: posPickupAddress.trim() || '-',
+      vehicleType: posVehicleType.trim() || 'All',
+      paymentMethod: posPaymentMethod.trim() || 'Wallet',
+      paymentStatus: posPaymentStatus,
+      active: true,
+    };
+
+    commitStore((prev) => ({
+      ...prev,
+      posConnections: editingPos
+        ? prev.posConnections.map((r) => (r.id === editingPos.id ? rec : r))
+        : [rec, ...prev.posConnections],
+      integrations: prev.integrations.map((item) =>
+        item.id === activePosConnector.id
+          ? { ...item, connected: true, lastSyncedAt: ts }
+          : item,
+      ),
+      integrationLogs: [
+        {
+          id: `ilog-${Date.now()}`,
+          category: 'pos',
+          connector: activePosConnector.name,
+          event: editingPos ? 'store.updated' : 'store.connected',
+          status: 'Success',
+          timestamp: ts,
+          detail: `${rec.name} (${rec.service} · ${rec.vehicleType}) saved.`,
+        },
+        ...prev.integrationLogs,
+      ],
+    }));
+
+    setPosModalOpen(false);
+    pushToast({
+      type: 'success',
+      title: editingPos ? `${rec.name} updated` : `${rec.name} connected`,
+      description: `Saved under ${activePosConnector.name}.`,
+    });
+  };
+
+  const handleDeletePosConnection = (row: PosAccountConnection) => {
+    commitStore((prev) => {
+      const remaining = prev.posConnections.filter((r) => r.id !== row.id);
+      const stillHasRows = remaining.some((r) => r.connectorId === row.connectorId);
+      return {
+        ...prev,
+        posConnections: remaining,
+        integrations: prev.integrations.map((item) =>
+          item.id === row.connectorId ? { ...item, connected: stillHasRows } : item,
+        ),
+      };
+    });
+    setOpenMenuId(null);
+    pushToast({ type: 'info', title: `${row.name} removed` });
   };
 
   const openConfigure = (item: IntegrationConnector) => {
@@ -508,46 +616,110 @@ export function IntegrationCategoryView({
   };
 
   const isGatewayTable = category === 'email' || category === 'messaging';
-  const showLogsButton = category === 'pos' || category === 'email' || category === 'messaging';
+  const showLogsButton =
+    (category === 'pos' && !activePosConnector) || category === 'email' || category === 'messaging';
   const selectedProviderMeta = providerCatalog.find((p) => p.id === gwProvider);
 
   return (
     <div className="max-w-[1320px] mx-auto space-y-5">
-      <PageHeader
-        title={isAr ? meta.titleAr : meta.title}
-        breadcrumb={['Home', 'Settings', 'Integration', isAr ? meta.titleAr : meta.title]}
-        onBreadcrumbClick={(c) => {
-          if (c === 'Home') onBackHome();
-        }}
-        learnLinks={LEARN_LINKS_BY_CATEGORY[category]}
-        onLearnClick={(topic) =>
-          pushToast({
-            type: 'info',
-            title: topic,
-            description: 'Guide summary opened in workspace documentation.',
-          })
-        }
-        extraActions={
-          showLogsButton ? (
+      {category === 'pos' && activePosConnector ? (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div className="flex items-start gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActivePosConnector(null);
+                setPosPage(1);
+                setOpenMenuId(null);
+              }}
+              aria-label="Back to POS providers"
+              className="mt-0.5 w-9 h-9 rounded-lg bg-[#e8edf5] hover:bg-[#dce3ef] text-[#001036] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="app-display text-2xl font-bold text-[#001036] tracking-tight truncate">
+                  {activePosConnector.name}
+                </h1>
+                <ExternalLink className="w-4 h-4 text-[#647494] shrink-0" />
+              </div>
+              <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-[#647494] mt-0.5">
+                <button type="button" onClick={onBackHome} className="hover:text-[#001036] cursor-pointer">
+                  Dashboard
+                </button>
+                <span>/</span>
+                <span>Settings</span>
+                <span>/</span>
+                <button
+                  type="button"
+                  onClick={() => setActivePosConnector(null)}
+                  className="hover:text-[#001036] cursor-pointer"
+                >
+                  Integration
+                </button>
+                <span>/</span>
+                <span className="text-[#001036] font-medium">{activePosConnector.name}</span>
+              </nav>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setLogsOpen(true)}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#dce3ef] bg-white text-xs font-medium text-[#001036] hover:bg-[#f1f5fc] transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#dce3ef] bg-white text-xs font-medium text-[#001036] hover:bg-[#f1f5fc] cursor-pointer whitespace-nowrap"
             >
-              <History className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+              <History className="w-3.5 h-3.5 text-[#52658a]" />
               {isAr ? 'السجلات' : 'Logs'}
             </button>
-          ) : undefined
-        }
-        primaryAction={
-          isGatewayTable
-            ? {
-                label: isAr ? 'إضافة' : 'Add',
-                onClick: () => setGatewayViewMode('add'),
-              }
-            : undefined
-        }
-      />
+            <button
+              type="button"
+              onClick={() => openPosModal(null)}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#001036] text-[#7bfa00] text-xs font-semibold hover:bg-[#0b1f4d] cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {isAr ? 'جديد' : 'New'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <PageHeader
+          title={isAr ? meta.titleAr : meta.title}
+          breadcrumb={['Home', 'Settings', 'Integration', isAr ? meta.titleAr : meta.title]}
+          onBreadcrumbClick={(c) => {
+            if (c === 'Home') onBackHome();
+          }}
+          learnLinks={LEARN_LINKS_BY_CATEGORY[category]}
+          onLearnClick={(topic) =>
+            pushToast({
+              type: 'info',
+              title: topic,
+              description: 'Guide summary opened in workspace documentation.',
+            })
+          }
+          extraActions={
+            showLogsButton ? (
+              <button
+                type="button"
+                onClick={() => setLogsOpen(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#dce3ef] bg-white text-xs font-medium text-[#001036] hover:bg-[#f1f5fc] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <History className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+                {isAr ? 'السجلات' : 'Logs'}
+              </button>
+            ) : undefined
+          }
+          primaryAction={
+            isGatewayTable
+              ? {
+                  label: isAr ? 'إضافة' : 'Add',
+                  onClick: () => setGatewayViewMode('add'),
+                }
+              : undefined
+          }
+        />
+      )}
 
       {/* 1. ACCOUNTING EMPTY STATE (Onro faithful) */}
       {category === 'accounting' && (
@@ -992,8 +1164,128 @@ export function IntegrationCategoryView({
         </div>
       )}
 
-      {/* 4. COMPACT HORIZONTAL PROVIDER TILE GRIDS (POS, Payment, VoIP, Masking, CRM, Support) */}
-      {category !== 'accounting' && category !== 'maps' && !isGatewayTable && (
+      {/* 4A. POS PROVIDER CONNECTIONS TABLE (Onro CloudWaitress / Shopify detail screen) */}
+      {category === 'pos' && activePosConnector && (
+        <div className="rounded-xl bg-white border border-[#dce3ef] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-start border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[#e8edf5] bg-[#f8fafd] text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#52658a] whitespace-nowrap">
+                  <th className="px-4 py-3 text-start">NAME</th>
+                  <th className="px-3 py-3 text-start">USERNAME</th>
+                  <th className="px-3 py-3 text-start">POS</th>
+                  <th className="px-3 py-3 text-start">SERVICE</th>
+                  <th className="px-3 py-3 text-start">ORDER TYPE</th>
+                  <th className="px-3 py-3 text-start">PICKUP ADDRESS</th>
+                  <th className="px-3 py-3 text-start">VEHICLE TYPE</th>
+                  <th className="px-3 py-3 text-start">PAYMENT METHOD</th>
+                  <th className="px-3 py-3 text-start">PAYMENT STATUS</th>
+                  <th className="px-4 py-3 text-end">ACTION</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eef2f9]">
+                {pagedPosRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-12 text-center text-xs text-[#647494]">
+                      {isAr ? 'لا توجد بيانات متاحة في الجدول' : 'No data available in table'}
+                    </td>
+                  </tr>
+                ) : (
+                  pagedPosRows.map((row) => {
+                    const isOpen = openMenuId === row.id;
+                    return (
+                      <tr key={row.id} className="hover:bg-[#f8fafd]">
+                        <td className="px-4 py-3 font-semibold text-[#001036] whitespace-nowrap">
+                          {row.name}
+                        </td>
+                        <td className="px-3 py-3 font-mono text-[11px] text-[#52658a] whitespace-nowrap">
+                          {row.username}
+                        </td>
+                        <td className="px-3 py-3 text-[#334155] whitespace-nowrap">
+                          {row.posName}
+                        </td>
+                        <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
+                          {row.service}
+                        </td>
+                        <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
+                          {row.orderType}
+                        </td>
+                        <td className="px-3 py-3 text-[#52658a] max-w-[200px] truncate">
+                          {row.pickupAddress}
+                        </td>
+                        <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
+                          {row.vehicleType}
+                        </td>
+                        <td className="px-3 py-3 text-[#475569] whitespace-nowrap">
+                          {row.paymentMethod}
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10.5px] font-semibold ${
+                              row.paymentStatus === 'Paid'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : row.paymentStatus === 'Pending'
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-red-50 text-red-700'
+                            }`}
+                          >
+                            {row.paymentStatus}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-end whitespace-nowrap relative">
+                          <div className="inline-block" ref={isOpen ? menuRef : undefined}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenMenuId((cur) => (cur === row.id ? null : row.id))}
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-[#dce3ef] bg-white hover:bg-[#f4f7fc] text-[11px] font-medium text-[#001036] cursor-pointer"
+                            >
+                              Actions
+                              <MoreVertical className="w-3 h-3 text-[#52658a]" />
+                            </button>
+                            {isOpen && (
+                              <div className="absolute end-4 mt-1 w-36 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.22)] py-1 z-30 text-start">
+                                <button
+                                  type="button"
+                                  onClick={() => openPosModal(row)}
+                                  className="w-full px-3 py-2 text-xs text-[#001036] hover:bg-[#f4f7fc] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5 text-[#52658a]" />
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeletePosConnection(row)}
+                                  className="w-full px-3 py-2 text-xs text-red-700 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  Delete
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <PaginationBar
+            total={activePosRows.length}
+            page={posPage}
+            pageSize={posPageSize}
+            onPageChange={setPosPage}
+            onPageSizeChange={setPosPageSize}
+          />
+        </div>
+      )}
+
+      {/* 4B. COMPACT HORIZONTAL PROVIDER TILE GRIDS (POS, Payment, VoIP, Masking, CRM, Support) */}
+      {category !== 'accounting' &&
+        category !== 'maps' &&
+        !isGatewayTable &&
+        !(category === 'pos' && activePosConnector) && (
         <div className="space-y-4">
           {categoryItems.length > 8 && (
             <div className="flex items-center justify-between gap-3">
@@ -1017,13 +1309,19 @@ export function IntegrationCategoryView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             {filteredItems.map((item) => {
               const isPos = category === 'pos';
+              const rowCount = isPos
+                ? store.posConnections.filter((r) => r.connectorId === item.id).length
+                : 0;
               return isPos ? (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => openConfigure(item)}
+                  onClick={() => {
+                    setActivePosConnector(item);
+                    setPosPage(1);
+                  }}
                   className={`rounded-xl bg-white border px-4 py-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer ${
-                    item.connected
+                    rowCount > 0 || item.connected
                       ? 'border-[#001036]/35 shadow-[0_4px_14px_-10px_rgba(0,16,54,0.2)]'
                       : 'border-[#dce3ef] hover:border-[#001036]/40'
                   }`}
@@ -1037,11 +1335,10 @@ export function IntegrationCategoryView({
                   <span className="text-xs font-semibold text-[#001036] truncate flex-1">
                     {item.name}
                   </span>
-                  {item.connected && (
-                    <span
-                      title="Connected"
-                      className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
-                    />
+                  {rowCount > 0 && (
+                    <span className="text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded tabular-nums shrink-0">
+                      {rowCount}
+                    </span>
                   )}
                 </button>
               ) : (
@@ -1102,6 +1399,111 @@ export function IntegrationCategoryView({
           </p>
         </div>
       )}
+
+      {/* Add / Edit POS Store Connection Modal */}
+      <AppModal
+        open={posModalOpen}
+        onClose={() => setPosModalOpen(false)}
+        title={
+          editingPos
+            ? `Edit ${editingPos.name}`
+            : `New ${activePosConnector?.name ?? 'POS'} Connection`
+        }
+        description="Link a restaurant or store branch to auto-dispatch incoming orders."
+        size="lg"
+      >
+        <form onSubmit={handleSavePosConnection} autoComplete="off" className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label className="block">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Name *</span>
+              <input type="text" required value={posNameInput} onChange={(e) => setPosNameInput(e.target.value)} autoComplete="off" placeholder="e.g. Seef Branch" className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs" />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Username / Store ID</span>
+              <input type="text" value={posUsername} onChange={(e) => setPosUsername(e.target.value)} autoComplete="off" placeholder="e.g. branch_01" className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Service</span>
+              <input type="text" value={posService} onChange={(e) => setPosService(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs" />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Order type</span>
+              <select value={posOrderType} onChange={(e) => setPosOrderType(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs bg-white">
+                <option value="Ondemand">Ondemand</option>
+                <option value="Scheduled">Scheduled</option>
+              </select>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Pickup address</span>
+              <input type="text" value={posPickupAddress} onChange={(e) => setPosPickupAddress(e.target.value)} autoComplete="off" placeholder="e.g. Tower 2, Seef District, Manama" className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs" />
+            </label>
+            <label className="block">
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Vehicle type</span>
+              <select value={posVehicleType} onChange={(e) => setPosVehicleType(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs bg-white">
+                <option value="Bike">Bike</option>
+                <option value="Car">Car</option>
+                <option value="Van">Van</option>
+                <option value="All">All</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="text-[11px] font-semibold text-[#475569] block mb-1">Payment method</span>
+                <select value={posPaymentMethod} onChange={(e) => setPosPaymentMethod(e.target.value)} className="w-full h-9 px-2.5 rounded-lg border border-[#dce3ef] text-xs bg-white">
+                  <option value="Wallet">Wallet</option>
+                  <option value="Card">Card</option>
+                  <option value="Cash">Cash</option>
+                  <option value="COD">COD</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-[11px] font-semibold text-[#475569] block mb-1">Payment status</span>
+                <select value={posPaymentStatus} onChange={(e) => setPosPaymentStatus(e.target.value as 'Paid' | 'Unpaid' | 'Pending')} className="w-full h-9 px-2.5 rounded-lg border border-[#dce3ef] text-xs bg-white">
+                  <option value="Paid">Paid</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Unpaid">Unpaid</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {activePosConnector?.webhookPath && (
+            <div>
+              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Webhook URL</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={`https://api.mandoob.bh${activePosConnector.webhookPath}`}
+                  className="flex-1 h-9 px-3 rounded-lg border border-[#dce3ef] bg-[#f8fafc] text-xs font-mono text-[#475569]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard
+                      ?.writeText(`https://api.mandoob.bh${activePosConnector.webhookPath}`)
+                      .catch(() => {});
+                    pushToast({ type: 'info', title: 'Webhook URL copied' });
+                  }}
+                  className="h-9 px-3 rounded-lg border border-[#dce3ef] bg-white hover:bg-[#f4f7fc] text-[#001036] cursor-pointer"
+                  aria-label="Copy webhook URL"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setPosModalOpen(false)} className="h-9 px-4 rounded-lg border border-[#dce3ef] text-xs font-semibold text-[#475569] hover:bg-[#f4f7fc] cursor-pointer">
+              Cancel
+            </button>
+            <button type="submit" className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold cursor-pointer">
+              {editingPos ? 'Save Changes' : 'Create Connection'}
+            </button>
+          </div>
+        </form>
+      </AppModal>
 
       {/* Configure Tile Connector Modal */}
       <AppModal

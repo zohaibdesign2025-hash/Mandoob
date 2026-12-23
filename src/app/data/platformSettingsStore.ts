@@ -137,6 +137,21 @@ export interface GatewayAccount {
   active: boolean;
 }
 
+export interface PosAccountConnection {
+  id: string;
+  connectorId: string;
+  posName: string;
+  name: string;
+  username: string;
+  service: string;
+  orderType: string;
+  pickupAddress: string;
+  vehicleType: string;
+  paymentMethod: string;
+  paymentStatus: 'Paid' | 'Unpaid' | 'Pending';
+  active: boolean;
+}
+
 export interface IntegrationLogEntry {
   id: string;
   category: IntegrationCategoryId;
@@ -219,6 +234,7 @@ export interface PlatformSettingsStoreData {
   integrations: IntegrationConnector[];
   mapPlatformAssignments: Record<MapPlatformId, string>;
   gatewayAccounts: GatewayAccount[];
+  posConnections: PosAccountConnection[];
   integrationLogs: IntegrationLogEntry[];
   adminUsers: ConsoleUser[];
   permissionGroups: PermissionGroup[];
@@ -420,6 +436,36 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsStoreData = {
       senderOrFrom: 'MANDOOB',
       environment: 'Production',
       lastUsedAt: '2026/12/23 11:50 AM',
+      active: true,
+    },
+  ],
+  posConnections: [
+    {
+      id: 'pos-acc-1',
+      connectorId: 'int-shopify',
+      posName: 'Shopify',
+      name: 'Mandoob Flagship Store',
+      username: 'mandoob-bh.myshopify.com',
+      service: 'Direct Delivery',
+      orderType: 'Ondemand',
+      pickupAddress: 'Seef District, Block 428, Manama',
+      vehicleType: 'Car',
+      paymentMethod: 'Card',
+      paymentStatus: 'Paid',
+      active: true,
+    },
+    {
+      id: 'pos-acc-2',
+      connectorId: 'int-foodics',
+      posName: 'Foodics',
+      name: 'Adliya Kitchen Branch #04',
+      username: 'foodics_adliya_04',
+      service: 'Express Food',
+      orderType: 'Ondemand',
+      pickupAddress: 'Road 3803, Block 338, Adliya',
+      vehicleType: 'Bike',
+      paymentMethod: 'Wallet',
+      paymentStatus: 'Paid',
       active: true,
     },
   ],
@@ -632,6 +678,9 @@ export function loadPlatformSettingsStore(): PlatformSettingsStoreData {
       gatewayAccounts: Array.isArray(parsed.gatewayAccounts)
         ? parsed.gatewayAccounts
         : DEFAULT_PLATFORM_SETTINGS.gatewayAccounts,
+      posConnections: Array.isArray(parsed.posConnections)
+        ? parsed.posConnections
+        : DEFAULT_PLATFORM_SETTINGS.posConnections,
       integrationLogs: Array.isArray(parsed.integrationLogs)
         ? parsed.integrationLogs
         : DEFAULT_PLATFORM_SETTINGS.integrationLogs,
