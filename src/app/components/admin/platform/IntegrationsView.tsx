@@ -137,6 +137,76 @@ const PROVIDER_BADGE_STYLE: Record<string, string> = {
   ringcentral: 'bg-orange-50 text-orange-700 border-orange-200',
 };
 
+interface ProviderFieldDef {
+  key: 'name' | 'secret' | 'accountId' | 'senderOrPhone';
+  label: string;
+  placeholder: string;
+  required?: boolean;
+  sensitive?: boolean;
+}
+
+function getProviderFields(
+  category: 'email' | 'messaging',
+  providerId: string,
+): ProviderFieldDef[] {
+  const pid = providerId.toLowerCase();
+  if (category === 'messaging') {
+    if (pid === 'whatsapp' || pid === 'mandoob-whatsapp' || pid === 'waapi') {
+      return [
+        { key: 'name', label: 'Name', placeholder: 'e.g. Mandoob WhatsApp Cloud', required: true },
+        { key: 'secret', label: 'Access token', placeholder: '••••••••••••••••', required: true, sensitive: true },
+        { key: 'accountId', label: 'Business account id (WABA ID)', placeholder: 'e.g. 104829103847291', required: true },
+        { key: 'senderOrPhone', label: 'Phone number id', placeholder: 'e.g. 119283746501928', required: true },
+      ];
+    }
+    if (pid === 'twilio') {
+      return [
+        { key: 'name', label: 'Name', placeholder: 'e.g. Twilio GCC SMS', required: true },
+        { key: 'accountId', label: 'Account SID', placeholder: 'e.g. ACxxxxxxxxxxxxxxxx', required: true },
+        { key: 'secret', label: 'Auth token', placeholder: '••••••••••••••••', required: true, sensitive: true },
+        { key: 'senderOrPhone', label: 'Sender ID / From number', placeholder: 'e.g. MANDOOB', required: true },
+      ];
+    }
+    if (pid === 'infobip') {
+      return [
+        { key: 'name', label: 'Name', placeholder: 'e.g. infobip Bahrain', required: true },
+        { key: 'secret', label: 'API key', placeholder: '••••••••••••••••', required: true, sensitive: true },
+        { key: 'accountId', label: 'Base URL', placeholder: 'e.g. xxxxx.api.infobip.com', required: true },
+        { key: 'senderOrPhone', label: 'Sender ID', placeholder: 'e.g. MANDOOB', required: true },
+      ];
+    }
+    return [
+      { key: 'name', label: 'Name', placeholder: 'e.g. Primary SMS Gateway', required: true },
+      { key: 'secret', label: 'API key / Access token', placeholder: '••••••••••••••••', required: true, sensitive: true },
+      { key: 'accountId', label: 'Account / Workspace ID', placeholder: 'Optional account identifier' },
+      { key: 'senderOrPhone', label: 'Sender ID / Number', placeholder: 'e.g. MANDOOB', required: true },
+    ];
+  }
+
+  if (pid === 'gmail') {
+    return [
+      { key: 'name', label: 'Name', placeholder: 'e.g. Primary Gmail Relay', required: true },
+      { key: 'senderOrPhone', label: 'Sender email', placeholder: 'e.g. ops@mandoob.bh', required: true },
+      { key: 'accountId', label: 'OAuth client ID', placeholder: 'Optional client identifier' },
+      { key: 'secret', label: 'App password / Token', placeholder: '••••••••••••••••', sensitive: true },
+    ];
+  }
+  if (pid === 'smtp') {
+    return [
+      { key: 'name', label: 'Name', placeholder: 'e.g. Corporate SMTP', required: true },
+      { key: 'senderOrPhone', label: 'Sender email', placeholder: 'e.g. noreply@mandoob.bh', required: true },
+      { key: 'accountId', label: 'SMTP host & port', placeholder: 'e.g. smtp.mandoob.bh:587', required: true },
+      { key: 'secret', label: 'SMTP password', placeholder: '••••••••••••••••', sensitive: true },
+    ];
+  }
+  return [
+    { key: 'name', label: 'Name', placeholder: 'e.g. Transactional Email Relay', required: true },
+    { key: 'senderOrPhone', label: 'Sender email', placeholder: 'e.g. ops@mandoob.bh', required: true },
+    { key: 'accountId', label: 'Domain / Region', placeholder: 'e.g. mail.mandoob.bh' },
+    { key: 'secret', label: 'API key', placeholder: '••••••••••••••••', sensitive: true },
+  ];
+}
+
 function formatNowTimestamp(): string {
   const now = new Date();
   const y = now.getFullYear();
@@ -163,8 +233,9 @@ export function IntegrationCategoryView({
   const [activeMapPlatform, setActiveMapPlatform] = useState<MapPlatformId>('geocode');
   const [logsOpen, setLogsOpen] = useState(false);
 
-  // Gateway sub-view ('list' table vs 'add' full provider picker grid)
-  const [gatewayViewMode, setGatewayViewMode] = useState<'list' | 'add'>('list');
+  // Gateway sub-view ('list' table vs 'add' provider picker vs 'configure' in-page form)
+  const [gatewayViewMode, setGatewayViewMode] = useState<'list' | 'add' | 'configure'>('list');
+  const [gatewayBackTarget, setGatewayBackTarget] = useState<'list' | 'add'>('add');
 
   // Tile connector config modal
   const [editing, setEditing] = useState<IntegrationConnector | null>(null);
@@ -172,12 +243,13 @@ export function IntegrationCategoryView({
   const [draftEndpoint, setDraftEndpoint] = useState('');
   const [draftConnected, setDraftConnected] = useState(false);
 
-  // Email / Messaging gateway modal
-  const [gwModalOpen, setGwModalOpen] = useState(false);
+  // Email / Messaging gateway in-page form state
   const [editingGw, setEditingGw] = useState<GatewayAccount | null>(null);
   const [gwName, setGwName] = useState('');
   const [gwProvider, setGwProvider] = useState('gmail');
   const [gwSender, setGwSender] = useState('');
+  const [gwAccountId, setGwAccountId] = useState('');
+  const [gwSecretDraft, setGwSecretDraft] = useState('');
   const [gwEnv, setGwEnv] = useState<'Sandbox' | 'Production'>('Production');
   const [gwDefault, setGwDefault] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -309,15 +381,23 @@ export function IntegrationCategoryView({
     });
   };
 
-  const openGatewayModal = (gw: GatewayAccount | null, presetProvider?: GatewayProviderOption) => {
+  const openGatewayForm = (
+    gw: GatewayAccount | null,
+    presetProvider?: GatewayProviderOption,
+    from: 'list' | 'add' = 'list',
+  ) => {
     const defaultProvider = presetProvider?.id ?? (category === 'email' ? 'gmail' : 'twilio');
     setEditingGw(gw);
-    setGwName(gw?.name ?? (presetProvider ? `${presetProvider.name} Gateway` : ''));
+    setGwName(gw?.name ?? '');
     setGwProvider(gw?.provider ?? defaultProvider);
     setGwSender(gw?.senderOrFrom ?? '');
+    setGwAccountId('');
+    // Never pre-fill secret values; write-only input just like Onro
+    setGwSecretDraft('');
     setGwEnv(gw?.environment ?? 'Production');
     setGwDefault(gw?.isDefault ?? gatewayRows.length === 0);
-    setGwModalOpen(true);
+    setGatewayBackTarget(from);
+    setGatewayViewMode('configure');
     setOpenMenuId(null);
   };
 
@@ -369,11 +449,13 @@ export function IntegrationCategoryView({
       };
     });
 
+    // Clear write-only token draft immediately; never persist raw secrets in localStorage
+    setGwSecretDraft('');
     pushToast({
       type: 'success',
       title: editingGw ? 'Gateway updated' : 'Gateway added',
+      description: 'Credential fields remain masked in this console.',
     });
-    setGwModalOpen(false);
     setGatewayViewMode('list');
   };
 
@@ -603,7 +685,7 @@ export function IntegrationCategoryView({
                 <button
                   key={provider.id}
                   type="button"
-                  onClick={() => openGatewayModal(null, provider)}
+                  onClick={() => openGatewayForm(null, provider, 'add')}
                   className={`rounded-xl bg-white border px-4 py-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer group ${
                     isConfigured
                       ? 'border-[#001036]/35 shadow-[0_4px_14px_-10px_rgba(0,16,54,0.2)]'
@@ -630,6 +712,142 @@ export function IntegrationCategoryView({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* 3A-2. EMAIL & MESSAGING GATEWAY — IN-PAGE PROVIDER CONFIGURATION FORM (Onro Whatsapp / Twilio form) */}
+      {isGatewayTable && gatewayViewMode === 'configure' && (
+        <div className="space-y-4">
+          <h2 className="app-display text-sm font-bold text-[#001036]">
+            {category === 'messaging'
+              ? editingGw
+                ? isAr
+                  ? 'تعديل مزود رسائل SMS'
+                  : 'Edit SMS Provider'
+                : isAr
+                ? 'إضافة مزود رسائل SMS'
+                : 'Add SMS Provider'
+              : editingGw
+              ? isAr
+                ? 'تعديل مزود البريد'
+                : 'Edit Email Provider'
+              : isAr
+              ? 'إضافة مزود بريد إلكتروني'
+              : 'Add Email Provider'}
+          </h2>
+
+          <form
+            onSubmit={handleSaveGateway}
+            autoComplete="off"
+            className="rounded-xl bg-white border border-[#dce3ef] p-5 sm:p-6 space-y-5"
+          >
+            {/* Header row matching Onro: Back button + Provider logo/name + Masked access notice + Save Changes */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#eef2f9]">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setGatewayViewMode(gatewayBackTarget)}
+                  aria-label="Back"
+                  className="w-8 h-8 rounded-lg bg-[#e8edf5] hover:bg-[#dce3ef] text-[#001036] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+                </button>
+                <span
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
+                  style={{ backgroundColor: selectedProviderMeta?.brandColor ?? '#001036' }}
+                >
+                  {selectedProviderMeta?.badgeText ?? gwProvider.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="text-sm font-bold text-[#001036] truncate inline-flex items-center gap-1.5">
+                  {selectedProviderMeta?.name ?? gwProvider}
+                  <ExternalLink className="w-3.5 h-3.5 text-[#647494] shrink-0" />
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-[11.5px] text-[#52658a]">
+                  {isAr
+                    ? 'تنبيه: لديك صلاحية التعديل مع إخفاء القيم الحالية عند الحفظ.'
+                    : "Be careful, you have change access, you just don't see the values. Values will change by pressing submit."}
+                </p>
+                <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-semibold whitespace-nowrap">
+                  {isAr ? 'وضع العرض المحلي' : 'Local preview'}
+                </span>
+                <button
+                  type="submit"
+                  className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {isAr ? 'حفظ التغييرات' : 'Save Changes'}
+                </button>
+              </div>
+            </div>
+
+            {/* 3-column provider-specific fields matching Onro */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {getProviderFields(category, gwProvider).map((field) => {
+                const value =
+                  field.key === 'name'
+                    ? gwName
+                    : field.key === 'secret'
+                    ? gwSecretDraft
+                    : field.key === 'accountId'
+                    ? gwAccountId
+                    : gwSender;
+                const onChange = (val: string) => {
+                  if (field.key === 'name') setGwName(val);
+                  else if (field.key === 'secret') setGwSecretDraft(val);
+                  else if (field.key === 'accountId') setGwAccountId(val);
+                  else setGwSender(val);
+                };
+                return (
+                  <label key={field.key} className="block">
+                    <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                      {field.label}
+                      {field.required && <span className="text-red-500 ms-1">*</span>}
+                    </span>
+                    <input
+                      type={field.sensitive ? 'password' : 'text'}
+                      required={Boolean(field.required && !(field.sensitive && editingGw))}
+                      value={value}
+                      onChange={(e) => onChange(e.target.value)}
+                      autoComplete={field.sensitive ? 'new-password' : 'off'}
+                      data-lpignore="true"
+                      placeholder={field.placeholder}
+                      className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] bg-white text-xs text-[#001036] focus:outline-none focus:border-[#001036] font-mono placeholder:font-sans placeholder:text-[#94a3b8]"
+                    />
+                  </label>
+                );
+              })}
+
+              <label className="block">
+                <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                  {isAr ? 'البيئة' : 'Environment'}
+                </span>
+                <select
+                  value={gwEnv}
+                  onChange={(e) => setGwEnv(e.target.value as 'Sandbox' | 'Production')}
+                  className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] bg-white text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+                >
+                  <option value="Production">Production</option>
+                  <option value="Sandbox">Sandbox</option>
+                </select>
+              </label>
+
+              <div className="flex items-end pb-2">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#001036] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={gwDefault}
+                    onChange={(e) => setGwDefault(e.target.checked)}
+                    className="w-4 h-4 accent-[#001036]"
+                  />
+                  {isAr
+                    ? 'تعيين كبوابة افتراضية'
+                    : `Set as default ${category === 'email' ? 'email' : 'messaging'} gateway`}
+                </label>
+              </div>
+            </div>
+          </form>
         </div>
       )}
 
@@ -712,7 +930,7 @@ export function IntegrationCategoryView({
                                 <div className="absolute end-5 mt-1 w-44 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.22)] py-1 z-30 text-start">
                                   <button
                                     type="button"
-                                    onClick={() => openGatewayModal(gw)}
+                                    onClick={() => openGatewayForm(gw, undefined, 'list')}
                                     className="w-full px-3 py-2 text-xs text-[#001036] hover:bg-[#f4f7fc] flex items-center gap-2 cursor-pointer"
                                   >
                                     <Edit2 className="w-3.5 h-3.5 text-[#52658a]" />
@@ -999,107 +1217,7 @@ export function IntegrationCategoryView({
         )}
       </AppModal>
 
-      {/* Add / Edit Email or Messaging Gateway Modal */}
-      <AppModal
-        open={gwModalOpen}
-        onClose={() => setGwModalOpen(false)}
-        title={
-          editingGw
-            ? `Edit ${editingGw.name}`
-            : `Configure ${selectedProviderMeta?.name ?? gwProvider}`
-        }
-        description="Secrets are configured server-side; manage provider routing and defaults here."
-      >
-        <form onSubmit={handleSaveGateway} className="space-y-4">
-          <div className="flex items-center gap-3 rounded-lg bg-[#f4f7fc] border border-[#e3e9f4] px-3.5 py-2.5">
-            <span
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-              style={{ backgroundColor: selectedProviderMeta?.brandColor ?? '#001036' }}
-            >
-              {selectedProviderMeta?.badgeText ?? gwProvider.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-[#001036]">
-                {selectedProviderMeta?.name ?? gwProvider}
-              </p>
-              <p className="text-[11px] text-[#647494] font-mono">{gwProvider}</p>
-            </div>
-          </div>
 
-          <label className="block">
-            <span className="text-[11px] font-semibold text-[#475569] block mb-1">
-              Account label *
-            </span>
-            <input
-              type="text"
-              required
-              value={gwName}
-              onChange={(e) => setGwName(e.target.value)}
-              placeholder={
-                category === 'email' ? 'e.g. Primary Gmail Relay' : 'e.g. Twilio GCC SMS'
-              }
-              className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs"
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-[11px] font-semibold text-[#475569] block mb-1">
-              {category === 'email' ? 'Sender email *' : 'Sender ID / Number *'}
-            </span>
-            <input
-              type="text"
-              required
-              value={gwSender}
-              onChange={(e) => setGwSender(e.target.value)}
-              placeholder={category === 'email' ? 'ops@mandoob.bh' : 'MANDOOB'}
-              className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono"
-            />
-          </label>
-
-          <label className="block">
-            <span className="text-[11px] font-semibold text-[#475569] block mb-1">
-              Environment
-            </span>
-            <select
-              value={gwEnv}
-              onChange={(e) =>
-                setGwEnv(e.target.value as 'Sandbox' | 'Production')
-              }
-              className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs bg-white"
-            >
-              <option value="Production">Production</option>
-              <option value="Sandbox">Sandbox</option>
-            </select>
-          </label>
-
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-[#001036] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={gwDefault}
-              onChange={(e) => setGwDefault(e.target.checked)}
-              className="w-4 h-4 accent-[#001036]"
-            />
-            Set as default {category === 'email' ? 'email' : 'messaging'} gateway
-          </label>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setGwModalOpen(false)}
-              className="h-9 px-4 rounded-lg border border-[#dce3ef] text-xs font-semibold text-[#475569] hover:bg-[#f4f7fc] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {editingGw ? 'Save Changes' : 'Add Gateway'}
-            </button>
-          </div>
-        </form>
-      </AppModal>
 
       {/* Integration Logs Modal */}
       <AppModal
