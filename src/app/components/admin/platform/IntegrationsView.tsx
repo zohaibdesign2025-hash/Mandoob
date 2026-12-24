@@ -7,9 +7,7 @@ import {
   ExternalLink,
   Globe,
   History,
-  Mail,
   MapPin,
-  MessageSquare,
   Monitor,
   MoreVertical,
   Play,
@@ -36,6 +34,7 @@ import type { AppLanguage } from '../../../types';
 import { AppModal } from '../../AppModal';
 import { PageHeader, PaginationBar } from '../../DataPrimitives';
 import { useToast } from '../../ToastContext';
+import { ProviderLogo } from './ProviderLogo';
 
 interface IntegrationCategoryViewProps {
   category: IntegrationCategoryId;
@@ -638,7 +637,14 @@ export function IntegrationCategoryView({
               <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                <ProviderLogo
+                  id={activePosConnector.id}
+                  name={activePosConnector.name}
+                  brandColor={activePosConnector.brandColor}
+                  badgeText={activePosConnector.badgeText}
+                  size="md"
+                />
                 <h1 className="app-display text-2xl font-bold text-[#001036] tracking-tight truncate">
                   {activePosConnector.name}
                 </h1>
@@ -788,12 +794,13 @@ export function IntegrationCategoryView({
                     onClick={() => handleAssignMapProvider(item.id, item.name)}
                     className="flex items-center gap-3 min-w-0 text-start flex-1 cursor-pointer"
                   >
-                    <span
-                      className="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0"
-                      style={{ backgroundColor: item.brandColor ?? '#001036' }}
-                    >
-                      {item.badgeText ?? item.name.slice(0, 2).toUpperCase()}
-                    </span>
+                    <ProviderLogo
+                      id={item.id}
+                      name={item.name}
+                      brandColor={item.brandColor}
+                      badgeText={item.badgeText}
+                      size="lg"
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-[#001036] truncate">
                         {item.name}
@@ -864,12 +871,13 @@ export function IntegrationCategoryView({
                       : 'border-[#dce3ef] hover:border-[#001036]/40 hover:bg-[#fbfdff]'
                   }`}
                 >
-                  <span
-                    className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                    style={{ backgroundColor: provider.brandColor }}
-                  >
-                    {provider.badgeText}
-                  </span>
+                  <ProviderLogo
+                    id={provider.id}
+                    name={provider.name}
+                    brandColor={provider.brandColor}
+                    badgeText={provider.badgeText}
+                    size="md"
+                  />
                   <span className="text-xs font-semibold text-[#001036] truncate flex items-center gap-1.5 min-w-0">
                     <span className="truncate">{provider.name}</span>
                     <ExternalLink className="w-3 h-3 text-[#647494] opacity-70 group-hover:text-[#001036] shrink-0" />
@@ -924,12 +932,13 @@ export function IntegrationCategoryView({
                 >
                   <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
                 </button>
-                <span
-                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                  style={{ backgroundColor: selectedProviderMeta?.brandColor ?? '#001036' }}
-                >
-                  {selectedProviderMeta?.badgeText ?? gwProvider.slice(0, 2).toUpperCase()}
-                </span>
+                <ProviderLogo
+                  id={gwProvider}
+                  name={selectedProviderMeta?.name ?? gwProvider}
+                  brandColor={selectedProviderMeta?.brandColor}
+                  badgeText={selectedProviderMeta?.badgeText}
+                  size="md"
+                />
                 <span className="text-sm font-bold text-[#001036] truncate inline-flex items-center gap-1.5">
                   {selectedProviderMeta?.name ?? gwProvider}
                   <ExternalLink className="w-3.5 h-3.5 text-[#647494] shrink-0" />
@@ -1066,11 +1075,7 @@ export function IntegrationCategoryView({
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${pillClass}`}
                             >
-                              {category === 'email' ? (
-                                <Mail className="w-3 h-3" />
-                              ) : (
-                                <MessageSquare className="w-3 h-3" />
-                              )}
+                              <ProviderLogo id={gw.provider} name={gw.provider} size="sm" />
                               {gw.provider}
                             </span>
                           </td>
@@ -1326,12 +1331,13 @@ export function IntegrationCategoryView({
                       : 'border-[#dce3ef] hover:border-[#001036]/40'
                   }`}
                 >
-                  <span
-                    className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                    style={{ backgroundColor: item.brandColor ?? '#001036' }}
-                  >
-                    {item.badgeText ?? item.name.slice(0, 2).toUpperCase()}
-                  </span>
+                  <ProviderLogo
+                    id={item.id}
+                    name={item.name}
+                    brandColor={item.brandColor}
+                    badgeText={item.badgeText}
+                    size="md"
+                  />
                   <span className="text-xs font-semibold text-[#001036] truncate flex-1">
                     {item.name}
                   </span>
@@ -1355,12 +1361,13 @@ export function IntegrationCategoryView({
                     onClick={() => openConfigure(item)}
                     className="flex items-center gap-3 min-w-0 flex-1 text-start cursor-pointer"
                   >
-                    <span
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                      style={{ backgroundColor: item.brandColor ?? '#001036' }}
-                    >
-                      {item.badgeText ?? item.name.slice(0, 2).toUpperCase()}
-                    </span>
+                    <ProviderLogo
+                      id={item.id}
+                      name={item.name}
+                      brandColor={item.brandColor}
+                      badgeText={item.badgeText}
+                      size="md"
+                    />
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-[#001036] truncate">
                         {item.name}
