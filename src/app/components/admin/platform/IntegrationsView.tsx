@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   Copy,
   Edit2,
@@ -236,6 +238,10 @@ export function IntegrationCategoryView({
   // Gateway sub-view ('list' table vs 'add' provider picker vs 'configure' in-page form)
   const [gatewayViewMode, setGatewayViewMode] = useState<'list' | 'add' | 'configure'>('list');
   const [gatewayBackTarget, setGatewayBackTarget] = useState<'list' | 'add'>('add');
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailModalStep, setEmailModalStep] = useState<'pick' | 'form'>('pick');
+  const [emailLearnOpen, setEmailLearnOpen] = useState(false);
+  const emailLearnRef = useRef<HTMLDivElement | null>(null);
 
   // POS provider detail table sub-screen (e.g. < CloudWaitress + New)
   const [activePosConnector, setActivePosConnector] = useState<IntegrationConnector | null>(null);
@@ -272,10 +278,23 @@ export function IntegrationCategoryView({
 
   useEffect(() => {
     setGatewayViewMode('list');
+    setEmailModalOpen(false);
+    setEmailLearnOpen(false);
     setActivePosConnector(null);
     setSearch('');
     setOpenMenuId(null);
   }, [category]);
+
+  useEffect(() => {
+    if (!emailLearnOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (emailLearnRef.current && !emailLearnRef.current.contains(e.target as Node)) {
+        setEmailLearnOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [emailLearnOpen]);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -488,6 +507,20 @@ export function IntegrationCategoryView({
     });
   };
 
+  const openEmailAddModal = () => {
+    setEditingGw(null);
+    setGwName('');
+    setGwProvider('gmail');
+    setGwSender('');
+    setGwAccountId('');
+    setGwSecretDraft('');
+    setGwEnv('Production');
+    setGwDefault(gatewayRows.length === 0);
+    setEmailModalStep('pick');
+    setEmailModalOpen(true);
+    setOpenMenuId(null);
+  };
+
   const openGatewayForm = (
     gw: GatewayAccount | null,
     presetProvider?: GatewayProviderOption,
@@ -503,9 +536,14 @@ export function IntegrationCategoryView({
     setGwSecretDraft('');
     setGwEnv(gw?.environment ?? 'Production');
     setGwDefault(gw?.isDefault ?? gatewayRows.length === 0);
+    setOpenMenuId(null);
+    if (category === 'email') {
+      setEmailModalStep('form');
+      setEmailModalOpen(true);
+      return;
+    }
     setGatewayBackTarget(from);
     setGatewayViewMode('configure');
-    setOpenMenuId(null);
   };
 
   const handleSaveGateway = (e: React.FormEvent) => {
@@ -563,6 +601,7 @@ export function IntegrationCategoryView({
       title: editingGw ? 'Gateway updated' : 'Gateway added',
       description: 'Credential fields remain masked in this console.',
     });
+    setEmailModalOpen(false);
     setGatewayViewMode('list');
   };
 
@@ -686,6 +725,85 @@ export function IntegrationCategoryView({
             >
               <Plus className="w-3.5 h-3.5" />
               {isAr ? 'جديد' : 'New'}
+            </button>
+          </div>
+        </div>
+      ) : category === 'email' ? (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+          <div className="min-w-0">
+            <h1 className="app-display text-2xl font-bold text-[#001036] tracking-tight truncate">
+              {isAr ? meta.titleAr : meta.title}
+            </h1>
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-[#647494] mt-0.5">
+              <button type="button" onClick={onBackHome} className="hover:text-[#001036] cursor-pointer">
+                {isAr ? 'لوحة التحكم' : 'Dashboard'}
+              </button>
+              <span aria-hidden="true">-</span>
+              <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
+              <span aria-hidden="true">-</span>
+              <span>{isAr ? 'التكامل' : 'Integration'}</span>
+              <span aria-hidden="true">-</span>
+              <span className="text-[#001036] font-medium">{isAr ? meta.titleAr : meta.title}</span>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLogsOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#dce3ef] bg-white text-xs font-medium text-[#001036] hover:bg-[#f1f5fc] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <History className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+              {isAr ? 'السجلات' : 'Logs'}
+            </button>
+
+            <div className="relative" ref={emailLearnRef}>
+              <button
+                type="button"
+                onClick={() => setEmailLearnOpen((v) => !v)}
+                aria-expanded={emailLearnOpen}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#dce3ef] bg-[#f1f5fc] hover:bg-[#e7edf8] text-xs font-medium text-[#001036] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+                {isAr ? 'تعلم' : 'Learn'}
+                <ChevronDown className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+              </button>
+              {emailLearnOpen && (
+                <div className="absolute end-0 mt-1.5 w-64 rounded-xl bg-white border border-[#dce3ef] shadow-[0_18px_40px_-14px_rgba(0,16,54,0.22)] py-1.5 z-40">
+                  <p className="px-3.5 py-1.5 text-[11px] font-semibold text-[#647494]">
+                    {isAr ? 'الأدلة والتوثيق' : 'Guides & documentation'}
+                  </p>
+                  {(LEARN_LINKS_BY_CATEGORY.email ?? []).map((topic) => (
+                    <button
+                      key={topic}
+                      type="button"
+                      onClick={() => {
+                        setEmailLearnOpen(false);
+                        pushToast({
+                          type: 'info',
+                          title: topic,
+                          description: 'Guide summary opened in workspace documentation.',
+                        });
+                      }}
+                      className="w-full text-start flex items-start gap-2.5 px-3.5 py-2 text-xs text-[#001036] hover:bg-[#f4f7fc] transition-colors cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 mt-0.5 text-[#52658a] shrink-0" aria-hidden="true" />
+                      <span>{topic}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <span className="w-px h-6 bg-[#dce3ef] mx-0.5" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={openEmailAddModal}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#001036] text-[#7bfa00] text-xs font-semibold hover:bg-[#0b1f4d] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              {isAr ? 'إضافة' : 'Add'}
             </button>
           </div>
         </div>
@@ -1062,24 +1180,37 @@ export function IntegrationCategoryView({
                         'bg-[#eef3fb] text-[#001036] border-[#dce3ef]';
                       const isMenuOpen = openMenuId === gw.id;
                       return (
-                        <tr key={gw.id} className="hover:bg-[#f8fafd]">
-                          <td className="px-5 py-3.5">
-                            <span className="font-mono text-xs text-[#001036] tracking-wider">
+                        <tr key={gw.id} className="hover:bg-[#f8fafd] transition-colors">
+                          <td className="px-6 py-4">
+                            <span className="font-mono text-xs text-[#001036] tracking-[0.16em]">
                               {gw.maskedLabel}
                             </span>
-                            <span className="block text-[11px] text-[#647494] mt-0.5">
-                              {gw.name} · {gw.senderOrFrom}
-                            </span>
+                            {category === 'messaging' && (
+                              <span className="block text-[11px] text-[#647494] mt-0.5">
+                                {gw.name} · {gw.senderOrFrom}
+                              </span>
+                            )}
                           </td>
-                          <td className="px-5 py-3.5">
-                            <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${pillClass}`}
-                            >
-                              <ProviderLogo id={gw.provider} name={gw.provider} size="sm" />
-                              {gw.provider}
-                            </span>
+                          <td className="px-6 py-4">
+                            {category === 'email' ? (
+                              <div className="inline-flex items-center gap-2.5">
+                                <span className="inline-flex items-center justify-center w-6 h-6 shrink-0">
+                                  <ProviderLogo id={gw.provider} name={gw.provider} size="sm" />
+                                </span>
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#f4f7fc] border border-[#e3e9f4] text-[11.5px] font-medium text-[#001036]">
+                                  {gw.provider.toLowerCase()}
+                                </span>
+                              </div>
+                            ) : (
+                              <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${pillClass}`}
+                              >
+                                <ProviderLogo id={gw.provider} name={gw.provider} size="sm" />
+                                {gw.provider}
+                              </span>
+                            )}
                           </td>
-                          <td className="px-5 py-3.5">
+                          <td className="px-6 py-4">
                             {gw.isDefault ? (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
                                 {isAr ? 'افتراضي' : 'Default'}
@@ -1088,7 +1219,7 @@ export function IntegrationCategoryView({
                               <span className="text-[#8997b3]">—</span>
                             )}
                           </td>
-                          <td className="px-5 py-3.5 text-end relative">
+                          <td className="px-6 py-4 text-end relative">
                             <div
                               className="inline-block"
                               ref={isMenuOpen ? menuRef : undefined}
@@ -1098,13 +1229,13 @@ export function IntegrationCategoryView({
                                 onClick={() =>
                                   setOpenMenuId((cur) => (cur === gw.id ? null : gw.id))
                                 }
-                                className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-[#dce3ef] bg-white hover:bg-[#f4f7fc] text-xs font-medium text-[#001036] cursor-pointer"
+                                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[#e3e9f4] bg-[#f8fafd] hover:bg-[#eef3fb] text-xs font-medium text-[#001036] cursor-pointer transition-colors"
                               >
+                                <ChevronDown className="w-3.5 h-3.5 text-[#52658a]" />
                                 {isAr ? 'إجراءات' : 'Actions'}
-                                <MoreVertical className="w-3.5 h-3.5 text-[#52658a]" />
                               </button>
                               {isMenuOpen && (
-                                <div className="absolute end-5 mt-1 w-44 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.22)] py-1 z-30 text-start">
+                                <div className="absolute end-6 mt-1 w-44 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.22)] py-1 z-30 text-start">
                                   <button
                                     type="button"
                                     onClick={() => openGatewayForm(gw, undefined, 'list')}
@@ -1152,20 +1283,18 @@ export function IntegrationCategoryView({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setGatewayViewMode('add')}
-            className="text-xs font-semibold text-[#001036] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {category === 'messaging'
-              ? isAr
+          {category === 'messaging' && (
+            <button
+              type="button"
+              onClick={() => setGatewayViewMode('add')}
+              className="text-xs font-semibold text-[#001036] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {isAr
                 ? 'استعراض جميع مزودي الرسائل (34)'
-                : 'Add SMS Provider — browse all 34 providers'
-              : isAr
-              ? 'استعراض مزودي البريد الإلكتروني'
-              : 'Add Email Provider — browse all providers'}
-          </button>
+                : 'Add SMS Provider — browse all 34 providers'}
+            </button>
+          )}
         </div>
       )}
 
@@ -1691,6 +1820,232 @@ export function IntegrationCategoryView({
             </tbody>
           </table>
         </div>
+      </AppModal>
+
+      {/* Add / Edit Email Service Popup */}
+      <AppModal
+        open={emailModalOpen}
+        onClose={() => {
+          setEmailModalOpen(false);
+          setGwSecretDraft('');
+        }}
+        title={
+          emailModalStep === 'pick'
+            ? isAr
+              ? 'إضافة مزود بريد إلكتروني'
+              : 'Add Email Service'
+            : editingGw
+            ? isAr
+              ? 'تعديل مزود البريد الإلكتروني'
+              : `Edit ${selectedProviderMeta?.name ?? gwProvider}`
+            : isAr
+            ? 'إعداد مزود البريد الإلكتروني'
+            : `Configure ${selectedProviderMeta?.name ?? gwProvider}`
+        }
+        description={
+          emailModalStep === 'pick'
+            ? isAr
+              ? 'اختر مزود بريد إلكتروني لإرسال الفواتير والتنبيهات.'
+              : 'Choose a transactional email provider for invoices, alerts, and notifications.'
+            : isAr
+            ? 'تنبيه: يتم حفظ بيانات الاعتماد بشكل مخفي ولا تظهر بعد الحفظ.'
+            : 'Be careful, credential values remain masked after submission.'
+        }
+        size="lg"
+      >
+        {emailModalStep === 'pick' ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {EMAIL_PROVIDER_OPTIONS.map((provider) => {
+                const isConfigured = gatewayRows.some(
+                  (g) => g.provider.toLowerCase() === provider.id.toLowerCase(),
+                );
+                return (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    onClick={() => {
+                      setGwProvider(provider.id);
+                      setEmailModalStep('form');
+                    }}
+                    className={`rounded-xl bg-white border px-4 py-3.5 flex items-center gap-3 text-start transition-colors cursor-pointer group ${
+                      isConfigured
+                        ? 'border-[#001036]/35 shadow-[0_4px_14px_-10px_rgba(0,16,54,0.2)]'
+                        : 'border-[#dce3ef] hover:border-[#001036]/45 hover:bg-[#f8fafd]'
+                    }`}
+                  >
+                    <ProviderLogo
+                      id={provider.id}
+                      name={provider.name}
+                      brandColor={provider.brandColor}
+                      badgeText={provider.badgeText}
+                      size="md"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-[#001036] truncate flex items-center gap-1.5">
+                        {provider.name}
+                        <ExternalLink className="w-3 h-3 text-[#647494] opacity-70 group-hover:text-[#001036] shrink-0" />
+                      </p>
+                      <p className="text-[11px] text-[#647494] mt-0.5">
+                        {isConfigured
+                          ? isAr
+                            ? 'مكوّن حالياً'
+                            : 'Configured'
+                          : isAr
+                          ? 'انقر للإعداد'
+                          : 'Click to configure'}
+                      </p>
+                    </div>
+                    {isConfigured && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex justify-end pt-2 border-t border-[#eef2f9]">
+              <button
+                type="button"
+                onClick={() => setEmailModalOpen(false)}
+                className="h-9 px-4 rounded-lg border border-[#dce3ef] text-xs font-semibold text-[#475569] hover:bg-[#f4f7fc] cursor-pointer"
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSaveGateway} autoComplete="off" className="space-y-4">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f8fafd] border border-[#e3e9f4] px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ProviderLogo
+                  id={gwProvider}
+                  name={selectedProviderMeta?.name ?? gwProvider}
+                  brandColor={selectedProviderMeta?.brandColor}
+                  badgeText={selectedProviderMeta?.badgeText}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#001036] truncate">
+                    {selectedProviderMeta?.name ?? gwProvider}
+                  </p>
+                  <p className="text-[10.5px] text-[#647494]">
+                    {isAr ? 'مزود البريد الإلكتروني' : 'Email relay provider'}
+                  </p>
+                </div>
+              </div>
+              {!editingGw && (
+                <button
+                  type="button"
+                  onClick={() => setEmailModalStep('pick')}
+                  className="h-8 px-3 rounded-lg border border-[#dce3ef] bg-white hover:bg-[#f1f5fc] text-[11px] font-semibold text-[#001036] cursor-pointer shrink-0"
+                >
+                  {isAr ? 'تغيير المزود' : 'Change provider'}
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {getProviderFields('email', gwProvider).map((field) => {
+                const value =
+                  field.key === 'name'
+                    ? gwName
+                    : field.key === 'secret'
+                    ? gwSecretDraft
+                    : field.key === 'accountId'
+                    ? gwAccountId
+                    : gwSender;
+                const onChange = (val: string) => {
+                  if (field.key === 'name') setGwName(val);
+                  else if (field.key === 'secret') setGwSecretDraft(val);
+                  else if (field.key === 'accountId') setGwAccountId(val);
+                  else setGwSender(val);
+                };
+                return (
+                  <label key={field.key} className="block">
+                    <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                      {field.label}
+                      {field.required && <span className="text-red-500 ms-1">*</span>}
+                    </span>
+                    <input
+                      type={field.sensitive ? 'password' : 'text'}
+                      required={Boolean(field.required && !(field.sensitive && editingGw))}
+                      value={value}
+                      onChange={(e) => onChange(e.target.value)}
+                      autoComplete={field.sensitive ? 'new-password' : 'off'}
+                      data-lpignore="true"
+                      placeholder={field.placeholder}
+                      className="w-full h-9 px-3 rounded-lg border border-[#cfd8e8] bg-white text-xs text-[#001036] focus:outline-none focus:border-[#001036] font-mono placeholder:font-sans placeholder:text-[#94a3b8]"
+                    />
+                  </label>
+                );
+              })}
+
+              <label className="block">
+                <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                  {isAr ? 'البيئة' : 'Environment'}
+                </span>
+                <select
+                  value={gwEnv}
+                  onChange={(e) => setGwEnv(e.target.value as 'Sandbox' | 'Production')}
+                  className="w-full h-9 px-3 rounded-lg border border-[#cfd8e8] bg-white text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+                >
+                  <option value="Production">Production</option>
+                  <option value="Sandbox">Sandbox</option>
+                </select>
+              </label>
+
+              <div className="flex items-end pb-1">
+                <label className="inline-flex items-center justify-between gap-3 w-full rounded-lg border border-[#e3e9f4] bg-[#f8fafd] px-3 h-9 cursor-pointer">
+                  <span className="text-xs font-medium text-[#001036]">
+                    {isAr ? 'تعيين كافتراضي' : 'Set as default'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={gwDefault}
+                    onClick={() => setGwDefault((v) => !v)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${
+                      gwDefault ? 'bg-[#001036]' : 'bg-[#cbd5e1]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full transition-transform transform mt-0.5 ${
+                        gwDefault
+                          ? 'translate-x-4 rtl:-translate-x-4 bg-[#7bfa00]'
+                          : 'translate-x-0.5 rtl:-translate-x-0.5 bg-white'
+                      }`}
+                    />
+                  </button>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#eef2f9]">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailModalOpen(false);
+                  setGwSecretDraft('');
+                }}
+                className="h-9 px-4 rounded-lg border border-[#dce3ef] text-xs font-semibold text-[#475569] hover:bg-[#f4f7fc] cursor-pointer"
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold cursor-pointer"
+              >
+                {editingGw
+                  ? isAr
+                    ? 'حفظ التغييرات'
+                    : 'Save Changes'
+                  : isAr
+                  ? 'إضافة المزود'
+                  : 'Save Provider'}
+              </button>
+            </div>
+          </form>
+        )}
       </AppModal>
     </div>
   );

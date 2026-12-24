@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Bot, Edit2, Save, Trash2 } from 'lucide-react';
+import { Bot, Edit2, Info, Trash2 } from 'lucide-react';
 import {
   loadCommsStore,
   saveCommsStore,
@@ -28,78 +28,215 @@ export function SocialContactView({ language, onBackHome }: ViewProps) {
     setStore((prev) => ({ ...prev, socialContact: { ...prev.socialContact, [key]: val } }));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSaveSocial = (e: React.FormEvent) => {
     e.preventDefault();
     saveCommsStore(store);
-    pushToast({ type: 'success', title: 'Support & social contact info saved' });
+    pushToast({
+      type: 'success',
+      title: isAr ? 'تم حفظ روابط التواصل الاجتماعي' : 'Social media links saved',
+    });
+  };
+
+  const handleSaveContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveCommsStore(store);
+    pushToast({
+      type: 'success',
+      title: isAr ? 'تم حفظ معلومات التواصل' : 'Contact information saved',
+    });
   };
 
   return (
-    <div className="max-w-[1000px] mx-auto">
+    <div className="max-w-[1440px] mx-auto space-y-5">
       <PageHeader
         title={isAr ? 'التواصل والروابط' : 'Social, Contact Info'}
         breadcrumb={['Home', 'Settings', 'Support Tools', 'Social, Contact Info']}
         onBreadcrumbClick={(c) => { if (c === 'Home') onBackHome(); }}
+        learnLinks={['Displaying social links in customer apps', 'Configuring WhatsApp & FAQ support URLs']}
+        onLearnClick={(topic) => pushToast({ type: 'info', title: topic })}
       />
 
-      <form onSubmit={handleSave} className="rounded-xl bg-white border border-[#dce3ef] p-6 space-y-5">
-        <div>
-          <h2 className="app-display text-sm font-bold text-[#001036] mb-3">Direct Support Channels</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Support phone</span>
-              <input type="text" value={info.supportPhone} onChange={(e) => update('supportPhone', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Support email</span>
-              <input type="email" value={info.supportEmail} onChange={(e) => update('supportEmail', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">WhatsApp link</span>
-              <input type="url" value={info.whatsappLink} onChange={(e) => update('whatsappLink', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Office hours</span>
-              <input type="text" value={info.officeHours} onChange={(e) => update('officeHours', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Website URL</span>
-              <input type="url" value={info.websiteUrl} onChange={(e) => update('websiteUrl', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Help Center / FAQ URL</span>
-              <input type="url" value={info.faqUrl} onChange={(e) => update('faqUrl', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
+      {/* Card 1: Social media */}
+      <form onSubmit={handleSaveSocial} className="rounded-xl bg-white border border-[#dce3ef] p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5">
+            <h2 className="app-display text-base font-bold text-[#001036]">
+              {isAr ? 'وسائل التواصل الاجتماعي' : 'Social media'}
+            </h2>
+            <span title="Shown in customer and driver mobile apps" className="text-[#94a3b8]">
+              <Info className="w-3.5 h-3.5" />
+            </span>
           </div>
-        </div>
-
-        <div className="pt-4 border-t border-[#eef2f9]">
-          <h2 className="app-display text-sm font-bold text-[#001036] mb-3">Social Profiles</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Instagram</span>
-              <input type="text" value={info.instagramUrl} onChange={(e) => update('instagramUrl', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">X / Twitter</span>
-              <input type="text" value={info.xUrl} onChange={(e) => update('xUrl', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">LinkedIn</span>
-              <input type="text" value={info.linkedinUrl} onChange={(e) => update('linkedinUrl', e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-semibold text-[#475569] block mb-1">Facebook</span>
-              <input type="text" value={info.facebookUrl} onChange={(e) => update('facebookUrl', e.target.value)} placeholder="https://facebook.com/..." className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs font-mono" />
-            </label>
-          </div>
-        </div>
-
-        <div className="pt-2 flex justify-end">
-          <button type="submit" className="h-9 px-5 rounded-lg bg-[#001036] text-[#7bfa00] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-            <Save className="w-3.5 h-3.5" />
-            Save Changes
+          <button
+            type="submit"
+            className="h-9 px-4 rounded-lg border border-[#dce3ef] bg-[#f8fafd] hover:bg-[#001036] hover:text-[#7bfa00] hover:border-[#001036] text-xs font-semibold text-[#001036] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {isAr ? 'حفظ التغييرات' : 'Save Changes'}
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <label className="block">
+            <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+              {isAr ? 'رابط فيسبوك' : 'Facebook url'}
+            </span>
+            <div className="flex items-stretch rounded-lg border border-[#cfd8e8] overflow-hidden focus-within:border-[#001036] transition-colors">
+              <span className="w-10 bg-[#edf1f7] border-e border-[#cfd8e8] flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#334155]" aria-hidden="true">
+                  <path d="M12 2.04c-5.5 0-10 4.49-10 10.02 0 5 3.66 9.15 8.44 9.9v-7H7.9v-2.9h2.54V9.85c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.23.19 2.23.19v2.47h-1.26c-1.24 0-1.63.77-1.63 1.56v1.88h2.78l-.45 2.9h-2.33v7a10 10 0 0 0 8.44-9.9c0-5.53-4.5-10.02-10-10.02Z" />
+                </svg>
+              </span>
+              <input
+                type="url"
+                value={info.facebookUrl}
+                onChange={(e) => update('facebookUrl', e.target.value)}
+                placeholder="i.e. https://facebook.com"
+                className="flex-1 min-w-0 h-10 px-3 text-xs text-[#001036] placeholder:text-[#94a3b8] focus:outline-none bg-white"
+              />
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+              {isAr ? 'رابط إنستغرام' : 'Instagram url'}
+            </span>
+            <div className="flex items-stretch rounded-lg border border-[#cfd8e8] overflow-hidden focus-within:border-[#001036] transition-colors">
+              <span className="w-10 bg-[#fdf0f3] border-e border-[#cfd8e8] flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" className="w-4 h-4 stroke-[#d62976] fill-none" strokeWidth="1.9" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" className="fill-[#d62976] stroke-none" />
+                </svg>
+              </span>
+              <input
+                type="url"
+                value={info.instagramUrl}
+                onChange={(e) => update('instagramUrl', e.target.value)}
+                placeholder="i.e. https://instagram.com"
+                className="flex-1 min-w-0 h-10 px-3 text-xs text-[#001036] placeholder:text-[#94a3b8] focus:outline-none bg-white"
+              />
+            </div>
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+              {isAr ? 'رابط تويتر / X' : 'Twitter url'}
+            </span>
+            <div className="flex items-stretch rounded-lg border border-[#cfd8e8] overflow-hidden focus-within:border-[#001036] transition-colors">
+              <span className="w-10 bg-[#edf7fe] border-e border-[#cfd8e8] flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#0ea5e9]" aria-hidden="true">
+                  <path d="M22.46 6c-.77.35-1.6.58-2.46.69a4.3 4.3 0 0 0 1.88-2.38 8.6 8.6 0 0 1-2.72 1.04 4.28 4.28 0 0 0-7.29 3.9 12.14 12.14 0 0 1-8.82-4.47 4.28 4.28 0 0 0 1.33 5.71 4.25 4.25 0 0 1-1.94-.54v.05a4.28 4.28 0 0 0 3.43 4.2 4.3 4.3 0 0 1-1.93.07 4.28 4.28 0 0 0 4 2.97A8.59 8.59 0 0 1 2 19.54a12.11 12.11 0 0 0 6.56 1.92c7.88 0 12.19-6.53 12.19-12.19 0-.19 0-.37-.01-.56A8.7 8.7 0 0 0 22.46 6Z" />
+                </svg>
+              </span>
+              <input
+                type="url"
+                value={info.xUrl}
+                onChange={(e) => update('xUrl', e.target.value)}
+                placeholder="i.e. https://twitter.com"
+                className="flex-1 min-w-0 h-10 px-3 text-xs text-[#001036] placeholder:text-[#94a3b8] focus:outline-none bg-white"
+              />
+            </div>
+          </label>
+        </div>
+      </form>
+
+      {/* Card 2: Contact information */}
+      <form onSubmit={handleSaveContact} className="rounded-xl bg-white border border-[#dce3ef] p-6 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="app-display text-base font-bold text-[#001036]">
+            {isAr ? 'معلومات التواصل' : 'Contact information'}
+          </h2>
+          <button
+            type="submit"
+            className="h-9 px-4 rounded-lg border border-[#dce3ef] bg-[#f8fafd] hover:bg-[#001036] hover:text-[#7bfa00] hover:border-[#001036] text-xs font-semibold text-[#001036] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {isAr ? 'حفظ التغييرات' : 'Save Changes'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <label className="block">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#001036] mb-1.5">
+              {isAr ? 'هاتف دعم السائقين' : "Driver's support phone"}
+              <Info className="w-3.5 h-3.5 text-[#94a3b8]" />
+            </span>
+            <input
+              type="text"
+              value={info.driverSupportPhone ?? info.supportPhone}
+              onChange={(e) => update('driverSupportPhone', e.target.value)}
+              placeholder="+973 1700 8822"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#001036] mb-1.5">
+              {isAr ? 'هاتف دعم العملاء' : "Customer's support phone"}
+              <Info className="w-3.5 h-3.5 text-[#94a3b8]" />
+            </span>
+            <input
+              type="text"
+              value={info.supportPhone}
+              onChange={(e) => update('supportPhone', e.target.value)}
+              placeholder="+973 1700 8821"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#001036] mb-1.5">
+              {isAr ? 'رابط الأسئلة الشائعة' : 'URL for the FAQ'}
+              <Info className="w-3.5 h-3.5 text-[#94a3b8]" />
+            </span>
+            <input
+              type="url"
+              value={info.faqUrl}
+              onChange={(e) => update('faqUrl', e.target.value)}
+              placeholder="https://mandoob.bh/help"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+              {isAr ? 'رابط شروحات السائقين' : 'Drivers tutorial URL'}
+            </span>
+            <input
+              type="url"
+              value={info.driverTutorialsUrl ?? ''}
+              onChange={(e) => update('driverTutorialsUrl', e.target.value)}
+              placeholder="i.e. https://company.org/driver/tutorials"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#001036] mb-1.5">
+              {isAr ? 'رابط محادثة دعم السائقين' : 'Driver support Chat URL'}
+              <Info className="w-3.5 h-3.5 text-[#94a3b8]" />
+            </span>
+            <input
+              type="url"
+              value={info.driverSupportChatUrl ?? info.whatsappLink}
+              onChange={(e) => update('driverSupportChatUrl', e.target.value)}
+              placeholder="https://wa.me/97317008822"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#001036] mb-1.5">
+              {isAr ? 'رابط محادثة دعم العملاء' : 'Customer support chat url'}
+              <Info className="w-3.5 h-3.5 text-[#94a3b8]" />
+            </span>
+            <input
+              type="url"
+              value={info.customerSupportChatUrl ?? info.whatsappLink}
+              onChange={(e) => update('customerSupportChatUrl', e.target.value)}
+              placeholder="https://wa.me/97317008821"
+              className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+            />
+          </label>
         </div>
       </form>
     </div>

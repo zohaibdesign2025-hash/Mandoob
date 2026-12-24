@@ -190,6 +190,7 @@ export interface PermissionGroup {
   name: string;
   description: string;
   isSystem?: boolean;
+  createdAt?: string;
   permissions: Record<PermissionModuleKey, { view: boolean; edit: boolean; delete: boolean }>;
 }
 
@@ -273,7 +274,7 @@ export const INTEGRATION_CATEGORY_META: Record<
     description: 'Choose geocoding, tiles, and ETA routing engines per platform.',
   },
   email: {
-    title: 'Email',
+    title: 'Email Service',
     titleAr: 'خدمة البريد',
     description: 'Connect transactional email gateways for invoices, alerts, and digests.',
   },
@@ -543,6 +544,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsStoreData = {
       name: 'Super Admin',
       description: 'Full access across operations, finance, dispatch rules, and platform access.',
       isSystem: true,
+      createdAt: '2025/08/24 07:18:54 PM',
       permissions: {
         dashboard: ALL_TRUE,
         orders: ALL_TRUE,
@@ -559,6 +561,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsStoreData = {
       id: 'grp-dispatch',
       name: 'Dispatcher Lead',
       description: 'Manage live orders, driver assignments, and customer support tickets.',
+      createdAt: '2025/10/12 10:30:00 AM',
       permissions: {
         dashboard: VIEW_ONLY,
         orders: VIEW_EDIT,
@@ -575,6 +578,7 @@ export const DEFAULT_PLATFORM_SETTINGS: PlatformSettingsStoreData = {
       id: 'grp-finance',
       name: 'Finance Controller',
       description: 'Manage invoices, payouts, customer balances, and pricing tariffs.',
+      createdAt: '2025/11/04 02:15:20 PM',
       permissions: {
         dashboard: VIEW_ONLY,
         orders: VIEW_ONLY,
@@ -688,7 +692,10 @@ export function loadPlatformSettingsStore(): PlatformSettingsStoreData {
         ? parsed.adminUsers
         : DEFAULT_PLATFORM_SETTINGS.adminUsers,
       permissionGroups: Array.isArray(parsed.permissionGroups)
-        ? parsed.permissionGroups
+        ? parsed.permissionGroups.map((g) => ({
+            ...g,
+            createdAt: g.createdAt || '2025/08/24 07:18:54 PM',
+          }))
         : DEFAULT_PLATFORM_SETTINGS.permissionGroups,
       securityWhitelist: Array.isArray(parsed.securityWhitelist)
         ? parsed.securityWhitelist

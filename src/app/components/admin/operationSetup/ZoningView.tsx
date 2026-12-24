@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Crosshair, Edit2, MapPin, Plus, Search, Trash2 } from 'lucide-react';
+import { ChevronLeft, Crosshair, Edit2, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
+import { BAHRAIN_ZONE_LATLNG, latLngToSchematic, schematicToLatLng } from '../../../data/bahrainGeo';
+import { INITIAL_ORDERS } from '../../../data/mockOperations';
 import {
   findCoveringZones,
   loadOperationSetupStore,
@@ -11,7 +13,7 @@ import type { AppLanguage } from '../../../types';
 import { AppModal } from '../../AppModal';
 import { PageHeader } from '../../DataPrimitives';
 import { useToast } from '../../ToastContext';
-import { BahrainMapPicker } from './BahrainMapPicker';
+import { BahrainMapPicker, type MapMarkerItem } from './BahrainMapPicker';
 
 interface ViewProps {
   language: AppLanguage;
@@ -28,7 +30,18 @@ export function ZoningView({ language, onBackHome }: ViewProps) {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(store.zones[0]?.id ?? null);
 
-  // Interactive Zone Lookup pin
+  // View switch ('list' zones page vs 'lookup' dedicated Zone Lookup sub-screen)
+  const [viewMode, setViewMode] = useState<'list' | 'lookup'>('list');
+  const [lookupTab, setLookupTab] = useState<'address' | 'coordinates' | 'order'>('address');
+  const [addressQuery, setAddressQuery] = useState('');
+  const [latInput, setLatInput] = useState('26.2285');
+  const [lngInput, setLngInput] = useState('50.5860');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [lookupLocations, setLookupLocations] = useState<
+    { id: string; role: 'Pickup' | 'Dropoff' | 'Location'; label: string; detail: string; x: number; y: number }[]
+  >([]);
+
+  // Interactive Zone Lookup pin (inline list view)
   const [lookupPin, setLookupPin] = useState<{ x: number; y: number } | null>({ x: 430, y: 185 });
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<ZoneConfig | null>(null);
@@ -132,6 +145,396 @@ export function ZoningView({ language, onBackHome }: ViewProps) {
     pushToast({ type: 'success', title: 'Zones CSV exported' });
   };
 
+  const addressSuggestions = useMemo(() => {
+    const q = addressQuery.trim().toLowerCase();
+    const zoneItems = store.zones.map((z) => ({
+      id: `addr-z-${z.id}`,
+      label: z.name,
+      detail: `${z.code} · Bahrain Coverage Zone`,
+      x: z.centerX,
+      y: z.centerY,
+    }));
+    const orderItems = INITIAL_ORDERS.flatMap((o) => [
+      { id: `addr-p-${o.id}`, label: o.pickup.address, detail: `${o.pickup.zone} · Order #${o.code}`, x: o.pickup.coords.x, y: o.pickup.coords.y },
+      ...o.dropoffs.map((d) => ({
+        id: `addr-d-${d.id}`,
+        label: d.address,
+        detail: `${d.zone} · Order #${o.code}`,
+        x: d.coords.x,
+        y: d.coords.y,
+      })),
+    ]);
+    const pool = [...zoneItems, ...orderItems];
+    if (!q) return pool.slice(0, 6);
+    return pool.filter((p) => `${p.label} ${p.detail}`.toLowerCase().includes(q)).slice(0, 6);
+  }, [addressQuery, store.zones]);
+
+  const matchingOrders = useMemo(() => {
+    const q = orderQuery.trim().toLowerCase();
+    if (!q) return INITIAL_ORDERS.slice(0, 5);
+    return INITIAL_ORDERS.filter((o) =>
+      `${o.code} ${o.referenceId ?? ''} ${o.customerName} ${o.pickup.zone}`.toLowerCase().includes(q),
+    ).slice(0, 6);
+  }, [orderQuery]);
+
+  const lookupMapMarkers: MapMarkerItem[] = useMemo(
+    () =>
+      lookupLocations.map((loc) => ({
+        id: loc.id,
+        label: loc.role,
+        x: loc.x,
+        y: loc.y,
+        color: loc.role === 'Pickup' ? '#001036' : loc.role === 'Dropoff' ? '#e11d48' : '#0284c7',
+        highlight: loc.role === 'Pickup',
+      })),
+    [lookupLocations],
+  );
+
+  const handleCoordinateLookup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const lat = Number.parseFloat(latInput);
+    const lng = Number.parseFloat(lngInput);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      pushToast({ type: 'warning', title: 'Enter valid latitude and longitude' });
+      return;
+    }
+    const coords = latLngToSchematic(lat, lng);
+    setLookupLocations([
+      {
+        id: `coord-${Date.now()}`,
+        role: 'Location',
+        label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        detail: 'Coordinate lookup pin',
+        x: coords.x,
+        y: coords.y,
+      },
+    ]);
+  };
+
+  if (viewMode === 'lookup') {
+    return (
+      <div className="max-w-[1440px] mx-auto space-y-5">
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => setViewMode('list')}
+            aria-label="Back to Zones"
+            className="mt-0.5 w-9 h-9 rounded-lg bg-[#e8edf5] hover:bg-[#dce3ef] text-[#001036] inline-flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div>
+            <h1 className="app-display text-2xl font-bold text-[#001036] tracking-tight">
+              {isAr ? 'البحث في المناطق' : 'Zone Lookup'}
+            </h1>
+            <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-[#647494] mt-0.5">
+              <button type="button" onClick={onBackHome} className="hover:text-[#001036] cursor-pointer">
+                Dashboard
+              </button>
+              <span>-</span>
+              <span>Settings</span>
+              <span>-</span>
+              <span>Operation Setup</span>
+              <span>-</span>
+              <button type="button" onClick={() => setViewMode('list')} className="hover:text-[#001036] cursor-pointer">
+                Zones
+              </button>
+              <span>-</span>
+              <span className="text-[#001036] font-medium">Zone Lookup</span>
+            </nav>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-white border border-[#dce3ef] p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left panel: Address / Coordinates / Order tabs + Locations legend */}
+          <div className="lg:col-span-4 flex flex-col space-y-5">
+            <div className="flex items-center gap-5 border-b border-[#e8edf5]">
+              {(
+                [
+                  { id: 'address', label: isAr ? 'العنوان' : 'Address' },
+                  { id: 'coordinates', label: isAr ? 'الإحداثيات' : 'Coordinates' },
+                  { id: 'order', label: isAr ? 'الطلب' : 'Order' },
+                ] as const
+              ).map((tab) => {
+                const active = lookupTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setLookupTab(tab.id)}
+                    className={`pb-2.5 text-xs font-semibold transition-colors cursor-pointer border-b-2 -mb-px ${
+                      active
+                        ? 'border-[#001036] text-[#001036]'
+                        : 'border-transparent text-[#647494] hover:text-[#001036]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {lookupTab === 'address' && (
+              <div className="space-y-2.5">
+                <label className="block">
+                  <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                    {isAr ? 'العنوان' : 'Address'}
+                  </span>
+                  <input
+                    type="search"
+                    value={addressQuery}
+                    onChange={(e) => setAddressQuery(e.target.value)}
+                    placeholder={isAr ? 'ابحث عن عنوان...' : 'Search for an address...'}
+                    className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+                  />
+                </label>
+                <div className="max-h-48 overflow-y-auto divide-y divide-[#eef2f9] rounded-lg border border-[#e8edf5]">
+                  {addressSuggestions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        setLookupLocations([
+                          {
+                            id: `loc-${Date.now()}`,
+                            role: 'Location',
+                            label: item.label,
+                            detail: item.detail,
+                            x: item.x,
+                            y: item.y,
+                          },
+                        ])
+                      }
+                      className="w-full px-3 py-2 text-start hover:bg-[#f4f7fc] cursor-pointer"
+                    >
+                      <p className="text-xs font-medium text-[#001036] truncate">{item.label}</p>
+                      <p className="text-[11px] text-[#647494] truncate">{item.detail}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {lookupTab === 'coordinates' && (
+              <form onSubmit={handleCoordinateLookup} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block">
+                    <span className="text-xs font-semibold text-[#001036] block mb-1">Latitude</span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={latInput}
+                      onChange={(e) => setLatInput(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs font-mono text-[#001036]"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-semibold text-[#001036] block mb-1">Longitude</span>
+                    <input
+                      type="number"
+                      step="any"
+                      value={lngInput}
+                      onChange={(e) => setLngInput(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs font-mono text-[#001036]"
+                    />
+                  </label>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['manama', 'seef', 'riffa', 'muharraq'] as const).map((k) => {
+                    const pt = BAHRAIN_ZONE_LATLNG[k];
+                    if (!pt) return null;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          setLatInput(String(pt.lat));
+                          setLngInput(String(pt.lng));
+                        }}
+                        className="px-2 py-1 rounded-md bg-[#f1f5fc] hover:bg-[#e3eaf7] text-[10.5px] font-medium text-[#001036] capitalize cursor-pointer"
+                      >
+                        {k}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="submit"
+                  className="w-full h-9 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold cursor-pointer"
+                >
+                  Find Covering Zones
+                </button>
+              </form>
+            )}
+
+            {lookupTab === 'order' && (
+              <div className="space-y-2.5">
+                <label className="block">
+                  <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                    {isAr ? 'بحث برقم الطلب' : 'Order'}
+                  </span>
+                  <input
+                    type="search"
+                    value={orderQuery}
+                    onChange={(e) => setOrderQuery(e.target.value)}
+                    placeholder="Order code or customer..."
+                    className="w-full h-10 px-3 rounded-lg border border-[#cfd8e8] text-xs text-[#001036] focus:outline-none focus:border-[#001036]"
+                  />
+                </label>
+                <div className="max-h-48 overflow-y-auto divide-y divide-[#eef2f9] rounded-lg border border-[#e8edf5]">
+                  {matchingOrders.map((ord) => (
+                    <button
+                      key={ord.id}
+                      type="button"
+                      onClick={() =>
+                        setLookupLocations([
+                          {
+                            id: `ord-p-${ord.id}`,
+                            role: 'Pickup',
+                            label: `Order #${ord.code} Pickup`,
+                            detail: ord.pickup.address,
+                            x: ord.pickup.coords.x,
+                            y: ord.pickup.coords.y,
+                          },
+                          ...ord.dropoffs.map((d, idx) => ({
+                            id: `ord-d-${d.id}`,
+                            role: 'Dropoff' as const,
+                            label: `Dropoff ${idx + 1}`,
+                            detail: d.address,
+                            x: d.coords.x,
+                            y: d.coords.y,
+                          })),
+                        ])
+                      }
+                      className="w-full px-3 py-2 text-start hover:bg-[#f4f7fc] cursor-pointer"
+                    >
+                      <p className="text-xs font-semibold text-[#001036] flex items-center justify-between">
+                        <span>#{ord.code} · {ord.customerName}</span>
+                        <span className="text-[10.5px] font-normal text-[#647494]">{ord.pickup.zone}</span>
+                      </p>
+                      <p className="text-[11px] text-[#647494] truncate">{ord.pickup.address}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Locations Legend & Results */}
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold text-[#001036]">Locations</h2>
+                {lookupLocations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLookupLocations([])}
+                    className="text-[11px] font-semibold text-[#647494] hover:text-[#001036] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-[#52658a]">
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#001036]" />
+                  Pickup
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#e11d48]" />
+                  Dropoff
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#0284c7]" />
+                  Location
+                </span>
+              </div>
+
+              {lookupLocations.length === 0 ? (
+                <p className="text-xs text-[#8997b3] leading-relaxed">
+                  No locations on the map yet. Search for an address, enter coordinates or find an order.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {lookupLocations.map((loc) => {
+                    const zones = findCoveringZones(store.zones, loc.x, loc.y);
+                    const [lat, lng] = schematicToLatLng(loc.x, loc.y);
+                    return (
+                      <div key={loc.id} className="rounded-lg border border-[#dce3ef] bg-[#f8fafd] p-3 space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#001036] truncate">{loc.label}</p>
+                            <p className="text-[11px] text-[#647494] truncate">{loc.detail}</p>
+                            <p className="text-[10px] font-mono text-[#8997b3] mt-0.5 tabular-nums">
+                              {lat.toFixed(4)}, {lng.toFixed(4)}
+                            </p>
+                          </div>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                              loc.role === 'Pickup'
+                                ? 'bg-[#001036] text-[#7bfa00]'
+                                : loc.role === 'Dropoff'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-sky-50 text-sky-700'
+                            }`}
+                          >
+                            {loc.role}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {zones.length > 0 ? (
+                            zones.map((z) => (
+                              <span
+                                key={z.id}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-[#dce3ef] text-[10.5px] font-semibold text-[#001036]"
+                              >
+                                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: z.color }} />
+                                {z.name}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-[10.5px] text-amber-700 font-medium">
+                              Outside all active zones
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right panel: Interactive Coverage Map */}
+          <div className="lg:col-span-8">
+            <BahrainMapPicker
+              zones={store.zones}
+              markers={lookupMapMarkers}
+              onMapClick={(coords) => {
+                const [lat, lng] = schematicToLatLng(coords.x, coords.y);
+                setLatInput(lat.toFixed(4));
+                setLngInput(lng.toFixed(4));
+                setLookupLocations([
+                  {
+                    id: `click-${Date.now()}`,
+                    role: 'Location',
+                    label: 'Dropped Pin',
+                    detail: 'Map click lookup',
+                    x: coords.x,
+                    y: coords.y,
+                  },
+                ]);
+              }}
+              heightClass="h-[520px]"
+              ariaLabel="Zone lookup interactive map"
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-[1440px] mx-auto">
       <PageHeader
@@ -140,6 +543,16 @@ export function ZoningView({ language, onBackHome }: ViewProps) {
         onBreadcrumbClick={(c) => { if (c === 'Home') onBackHome(); }}
         learnLinks={['How zone lookup works', 'Hub vs standard delivery zones']}
         onLearnClick={(topic) => pushToast({ type: 'info', title: topic })}
+        extraActions={
+          <button
+            type="button"
+            onClick={() => setViewMode('lookup')}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[#dce3ef] bg-white hover:bg-[#f1f5fc] text-xs font-medium text-[#001036] cursor-pointer whitespace-nowrap"
+          >
+            <MapPin className="w-3.5 h-3.5 text-[#52658a]" />
+            {isAr ? 'البحث في المناطق' : 'Zone Lookup'}
+          </button>
+        }
         onExport={handleExport}
         primaryAction={{ label: isAr ? 'منطقة جديدة' : 'New Zone', onClick: () => openEdit(null) }}
       />

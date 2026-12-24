@@ -52,16 +52,19 @@ export interface PricingZonePolygon {
   flatSurcharge: number; // BHD
   active: boolean;
   notes?: string;
+  createdAt?: string;
 }
 
 export interface ZoneBaseFareRule {
   id: string;
+  orderType?: string;
   originZone: string;
   destinationZone: string;
   service: string;
   vehicle: string;
   fixedFare: number; // BHD (replaces base + distance)
   active: boolean;
+  createdAt?: string;
 }
 
 export interface PricingStoreData {
@@ -251,6 +254,7 @@ export const DEFAULT_PRICING_DATA: PricingStoreData = {
       flatSurcharge: 0,
       active: true,
       notes: 'Standard baseline city zone',
+      createdAt: '2026/01/12 10:15:00 AM',
     },
     {
       id: 'pz-amwaj',
@@ -264,6 +268,7 @@ export const DEFAULT_PRICING_DATA: PricingStoreData = {
       flatSurcharge: 0.4,
       active: true,
       notes: 'Causeway crossing surcharge applied',
+      createdAt: '2026/02/04 01:40:22 PM',
     },
     {
       id: 'pz-sitra',
@@ -277,6 +282,7 @@ export const DEFAULT_PRICING_DATA: PricingStoreData = {
       flatSurcharge: 0.25,
       active: true,
       notes: 'Heavy cargo & warehouse loading buffer',
+      createdAt: '2026/03/18 09:05:14 AM',
     },
     {
       id: 'pz-south',
@@ -290,62 +296,75 @@ export const DEFAULT_PRICING_DATA: PricingStoreData = {
       flatSurcharge: 0.35,
       active: true,
       notes: 'Extended Riffa / Sakhir tariff polygon',
+      createdAt: '2026/04/27 04:22:09 PM',
     },
   ],
   zoneBaseFares: [
     {
       id: 'zbf-1',
+      orderType: 'On-Demand',
       originZone: 'Manama',
       destinationZone: 'Seef District',
       service: 'On-Demand',
       vehicle: 'Bike',
       fixedFare: 1.8,
       active: true,
+      createdAt: '2026/01/15 11:20:00 AM',
     },
     {
       id: 'zbf-2',
+      orderType: 'On-Demand',
       originZone: 'Manama',
       destinationZone: 'Muharraq',
       service: 'On-Demand',
       vehicle: 'Bike',
       fixedFare: 2.4,
       active: true,
+      createdAt: '2026/02/08 03:05:44 PM',
     },
     {
       id: 'zbf-3',
+      orderType: 'On-Demand',
       originZone: 'Manama',
       destinationZone: 'Amwaj Islands',
       service: 'Express',
       vehicle: 'Car',
       fixedFare: 4.2,
       active: true,
+      createdAt: '2026/03/11 09:42:18 AM',
     },
     {
       id: 'zbf-4',
+      orderType: 'Same-Day',
       originZone: 'Isa Town Hub',
       destinationZone: 'Riffa',
       service: 'Same-Day',
       vehicle: 'Van',
       fixedFare: 3.1,
       active: true,
+      createdAt: '2026/04/02 01:12:55 PM',
     },
     {
       id: 'zbf-5',
+      orderType: 'Scheduled',
       originZone: 'Isa Town Hub',
       destinationZone: 'Sitra Industrial',
       service: 'Same-Day',
       vehicle: 'Pickup',
       fixedFare: 3.9,
       active: true,
+      createdAt: '2026/05/19 04:50:10 PM',
     },
     {
       id: 'zbf-6',
+      orderType: 'On-Demand',
       originZone: 'Seef District',
       destinationZone: 'Juffair',
       service: 'Express',
       vehicle: 'Bike',
       fixedFare: 2.5,
       active: true,
+      createdAt: '2026/06/24 08:30:05 AM',
     },
   ],
 };

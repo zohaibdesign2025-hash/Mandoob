@@ -45,7 +45,11 @@ export interface SupportSubject {
 
 export interface SocialContactInfo {
   supportPhone: string;
+  driverSupportPhone?: string;
   whatsappLink: string;
+  driverSupportChatUrl?: string;
+  customerSupportChatUrl?: string;
+  driverTutorialsUrl?: string;
   supportEmail: string;
   websiteUrl: string;
   faqUrl: string;
@@ -303,7 +307,11 @@ export const DEFAULT_COMMS_DATA: CommsStoreData = {
   ],
   socialContact: {
     supportPhone: '+973 1700 8821',
+    driverSupportPhone: '+973 1700 8822',
     whatsappLink: 'https://wa.me/97317008821',
+    driverSupportChatUrl: 'https://wa.me/97317008822',
+    customerSupportChatUrl: 'https://wa.me/97317008821',
+    driverTutorialsUrl: '',
     supportEmail: 'support@mandoob.bh',
     websiteUrl: 'https://mandoob.bh',
     faqUrl: 'https://mandoob.bh/help',

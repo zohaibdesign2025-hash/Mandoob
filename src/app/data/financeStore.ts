@@ -22,6 +22,9 @@ export interface InvoiceCycleRule {
   vatPercent: number;
   autoIssue: boolean;
   active: boolean;
+  createdAt?: string;
+  invoiceStart?: string;
+  invoiceEnd?: string;
 }
 
 export interface PromoCode {
@@ -31,6 +34,8 @@ export interface PromoCode {
   value: number;
   maxDiscount: number;
   firstNOrders: number;
+  activeForFirstOrders?: boolean;
+  startDate?: string;
   validUntil: string;
   usedCount: number;
   active: boolean;
@@ -95,15 +100,15 @@ const DEFAULT_FINANCE: FinanceStoreData = {
     },
   ],
   invoiceRules: [
-    { id: 'ir-1', name: 'Weekly Net-7', cycle: 'Weekly', dueDays: 7, vatPercent: 10, autoIssue: true, active: true },
-    { id: 'ir-2', name: 'Bi-Weekly Net-10', cycle: 'Bi-Weekly', dueDays: 10, vatPercent: 10, autoIssue: true, active: true },
-    { id: 'ir-3', name: 'Monthly Net-15', cycle: 'Monthly', dueDays: 15, vatPercent: 10, autoIssue: false, active: true },
-    { id: 'ir-4', name: 'Monthly Net-30', cycle: 'Monthly', dueDays: 30, vatPercent: 10, autoIssue: false, active: false },
+    { id: 'ir-1', name: 'Weekly Net-7', cycle: 'Weekly', dueDays: 7, vatPercent: 10, autoIssue: true, active: true, createdAt: '2026/01/10 09:30:00 AM', invoiceStart: 'Sunday', invoiceEnd: 'Saturday' },
+    { id: 'ir-2', name: 'Bi-Weekly Net-10', cycle: 'Bi-Weekly', dueDays: 10, vatPercent: 10, autoIssue: true, active: true, createdAt: '2026/02/14 11:15:20 AM', invoiceStart: '1st / 15th', invoiceEnd: '14th / End' },
+    { id: 'ir-3', name: 'Monthly Net-15', cycle: 'Monthly', dueDays: 15, vatPercent: 10, autoIssue: false, active: true, createdAt: '2026/03/01 02:45:12 PM', invoiceStart: '1st of month', invoiceEnd: 'Last day' },
+    { id: 'ir-4', name: 'Monthly Net-30', cycle: 'Monthly', dueDays: 30, vatPercent: 10, autoIssue: false, active: false, createdAt: '2026/04/05 04:10:08 PM', invoiceStart: '1st of month', invoiceEnd: 'Last day' },
   ],
   promotions: [
-    { id: 'pr-1', code: 'MANDOOB10', discountType: 'Percent', value: 10, maxDiscount: 3.0, firstNOrders: 3, validUntil: '2027-03-31', usedCount: 142, active: true },
-    { id: 'pr-2', code: 'FIRSTDROP', discountType: 'Fixed BHD', value: 1.5, maxDiscount: 1.5, firstNOrders: 1, validUntil: '2027-01-31', usedCount: 89, active: true },
-    { id: 'pr-3', code: 'EIDEXPRESS', discountType: 'Percent', value: 15, maxDiscount: 5.0, firstNOrders: 2, validUntil: '2026-12-31', usedCount: 54, active: false },
+    { id: 'pr-1', code: 'MANDOOB10', discountType: 'Percent', value: 10, maxDiscount: 3.0, firstNOrders: 3, activeForFirstOrders: true, startDate: '2026-01-01', validUntil: '2027-03-31', usedCount: 142, active: true },
+    { id: 'pr-2', code: 'FIRSTDROP', discountType: 'Fixed BHD', value: 1.5, maxDiscount: 1.5, firstNOrders: 1, activeForFirstOrders: true, startDate: '2026-02-01', validUntil: '2027-01-31', usedCount: 89, active: true },
+    { id: 'pr-3', code: 'EIDEXPRESS', discountType: 'Percent', value: 15, maxDiscount: 5.0, firstNOrders: 0, activeForFirstOrders: false, startDate: '2026-03-15', validUntil: '2026-12-31', usedCount: 54, active: false },
   ],
   customerWithdrawRules: {
     flatFee: 1.0,

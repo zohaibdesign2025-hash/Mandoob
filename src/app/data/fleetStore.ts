@@ -8,6 +8,7 @@ export interface WorkingType {
   model: 'Commission %' | 'Fixed per order' | 'Salary + Bonus';
   commissionRate: number; // %
   minNegativeBalance: number; // BHD (negative)
+  maxTopUpBalance?: number; // BHD (optional ceiling)
   withdrawFee: number; // BHD
   active: boolean;
   description: string;

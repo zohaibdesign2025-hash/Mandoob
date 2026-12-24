@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
+  ChevronDown,
   Edit2,
   Lock,
   Phone,
@@ -8,6 +10,7 @@ import {
   Search,
   Shield,
   Trash2,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -23,7 +26,7 @@ import {
 } from '../../../data/platformSettingsStore';
 import type { AppLanguage } from '../../../types';
 import { AppModal } from '../../AppModal';
-import { PageHeader } from '../../DataPrimitives';
+import { PageHeader, PaginationBar } from '../../DataPrimitives';
 import { useToast } from '../../ToastContext';
 
 interface ViewProps {
@@ -450,99 +453,223 @@ function emptyPermissions(): PermissionGroup['permissions'] {
   }, {} as PermissionGroup['permissions']);
 }
 
+function formatGroupTimestampNow(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hrs24 = now.getHours();
+  const ampm = hrs24 >= 12 ? 'PM' : 'AM';
+  const hrs12 = String(hrs24 % 12 || 12).padStart(2, '0');
+  const mins = String(now.getMinutes()).padStart(2, '0');
+  const secs = String(now.getSeconds()).padStart(2, '0');
+  return `${y}/${m}/${d} ${hrs12}:${mins}:${secs} ${ampm}`;
+}
+
+function splitTimestamp(ts?: string): { date: string; time: string } {
+  if (!ts) return { date: '2025/08/24', time: '07:18:54 PM' };
+  const idx = ts.indexOf(' ');
+  if (idx === -1) return { date: ts, time: '' };
+  return { date: ts.slice(0, idx), time: ts.slice(idx + 1) };
+}
+
+const GROUPS_LEARN_LINKS = [
+  'Creating role-based permission groups',
+  'Assigning dispatchers & finance staff to groups',
+  'Understanding system-locked administrator access',
+];
+
 export function GroupsView({ language, onBackHome }: ViewProps) {
   const isAr = language === 'ar';
   const { pushToast } = useToast();
   const [store, setStore] = useState(loadPlatformSettingsStore);
-  const [selectedId, setSelectedId] = useState<string>(
-    () => loadPlatformSettingsStore().permissionGroups[0]?.id ?? 'grp-admin',
-  );
-  const [createOpen, setCreateOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newDesc, setNewDesc] = useState('');
 
-  const activeGroup = useMemo(
-    () =>
-      store.permissionGroups.find((g) => g.id === selectedId) ??
-      store.permissionGroups[0],
-    [store.permissionGroups, selectedId],
-  );
+  // Header & filter state
+  const [learnOpen, setLearnOpen] = useState(false);
+  const learnRef = useRef<HTMLDivElement | null>(null);
+  const [nameFilterOpen, setNameFilterOpen] = useState(false);
+  const [nameFilterDraft, setNameFilterDraft] = useState('');
+  const [nameFilter, setNameFilter] = useState('');
+  const filterRef = useRef<HTMLDivElement | null>(null);
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
-  const memberCounts = useMemo(() => {
-    const counts = new Map<string, number>();
+  // Row dropdown menu
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Create / Edit Group modal
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<PermissionGroup | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftDesc, setDraftDesc] = useState('');
+  const [draftPerms, setDraftPerms] = useState<PermissionGroup['permissions']>(emptyPermissions);
+
+  // Users in group modal
+  const [membersGroup, setMembersGroup] = useState<PermissionGroup | null>(null);
+
+  useEffect(() => {
+    if (!learnOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (learnRef.current && !learnRef.current.contains(e.target as Node)) {
+        setLearnOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [learnOpen]);
+
+  useEffect(() => {
+    if (!nameFilterOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setNameFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [nameFilterOpen]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [openMenuId]);
+
+  const usersByGroup = useMemo(() => {
+    const map = new Map<string, ConsoleUser[]>();
     store.adminUsers.forEach((u) => {
-      counts.set(u.groupId, (counts.get(u.groupId) ?? 0) + 1);
+      const list = map.get(u.groupId) ?? [];
+      list.push(u);
+      map.set(u.groupId, list);
     });
-    return counts;
+    return map;
   }, [store.adminUsers]);
 
-  const togglePermission = (
+  const filteredGroups = useMemo(() => {
+    const q = nameFilter.trim().toLowerCase();
+    const list = store.permissionGroups.filter((g) =>
+      q ? g.name.toLowerCase().includes(q) || g.description.toLowerCase().includes(q) : true,
+    );
+    return [...list].sort((a, b) => {
+      const ta = a.createdAt ?? '';
+      const tb = b.createdAt ?? '';
+      return sortDir === 'desc' ? tb.localeCompare(ta) : ta.localeCompare(tb);
+    });
+  }, [store.permissionGroups, nameFilter, sortDir]);
+
+  const pagedGroups = useMemo(
+    () => filteredGroups.slice((page - 1) * pageSize, page * pageSize),
+    [filteredGroups, page, pageSize],
+  );
+
+  const openCreateGroupModal = () => {
+    setEditingGroup(null);
+    setDraftName('');
+    setDraftDesc('');
+    setDraftPerms(emptyPermissions());
+    setGroupModalOpen(true);
+    setOpenMenuId(null);
+  };
+
+  const openEditGroupModal = (g: PermissionGroup) => {
+    setEditingGroup(g);
+    setDraftName(g.name);
+    setDraftDesc(g.description);
+    setDraftPerms(
+      MODULE_KEYS.reduce((acc, k) => {
+        acc[k] = { ...g.permissions[k] };
+        return acc;
+      }, {} as PermissionGroup['permissions']),
+    );
+    setGroupModalOpen(true);
+    setOpenMenuId(null);
+  };
+
+  const toggleDraftPerm = (
     moduleKey: PermissionModuleKey,
     action: 'view' | 'edit' | 'delete',
   ) => {
-    if (!activeGroup) return;
-    if (activeGroup.isSystem) {
-      pushToast({
-        type: 'info',
-        title: 'System group locked',
-        description: 'Super Admin retains full access across all modules.',
-      });
-      return;
-    }
-
-    setStore((prev) => {
-      const nextGroups = prev.permissionGroups.map((g) => {
-        if (g.id !== activeGroup.id) return g;
-        const curr = g.permissions[moduleKey];
-        const nextVal = !curr[action];
-        const updated = { ...curr, [action]: nextVal };
-        // Keep hierarchy sensible: edit/delete require view; turning off view clears edit/delete
-        if (nextVal && (action === 'edit' || action === 'delete')) {
-          updated.view = true;
-        }
-        if (!nextVal && action === 'view') {
-          updated.edit = false;
-          updated.delete = false;
-        }
-        return {
-          ...g,
-          permissions: { ...g.permissions, [moduleKey]: updated },
-        };
-      });
-      const next = { ...prev, permissionGroups: nextGroups };
-      savePlatformSettingsStore(next);
-      return next;
+    if (editingGroup?.isSystem) return;
+    setDraftPerms((prev) => {
+      const curr = prev[moduleKey];
+      const nextVal = !curr[action];
+      const updated = { ...curr, [action]: nextVal };
+      if (nextVal && (action === 'edit' || action === 'delete')) {
+        updated.view = true;
+      }
+      if (!nextVal && action === 'view') {
+        updated.edit = false;
+        updated.delete = false;
+      }
+      return { ...prev, [moduleKey]: updated };
     });
   };
 
-  const handleCreateGroup = (e: React.FormEvent) => {
+  const setAllDraftPerms = (val: boolean) => {
+    if (editingGroup?.isSystem) return;
+    setDraftPerms(
+      MODULE_KEYS.reduce((acc, k) => {
+        acc[k] = { view: val, edit: val, delete: val };
+        return acc;
+      }, {} as PermissionGroup['permissions']),
+    );
+  };
+
+  const handleSaveGroup = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    const id = `grp-${Date.now()}`;
-    const created: PermissionGroup = {
-      id,
-      name: newName.trim(),
-      description: newDesc.trim() || 'Custom role permission group.',
-      permissions: emptyPermissions(),
-    };
-    setStore((prev) => {
-      const next = { ...prev, permissionGroups: [...prev.permissionGroups, created] };
-      savePlatformSettingsStore(next);
-      return next;
-    });
-    setSelectedId(id);
-    setNewName('');
-    setNewDesc('');
-    setCreateOpen(false);
-    pushToast({ type: 'success', title: `Group "${created.name}" created` });
+    if (!draftName.trim()) return;
+    if (editingGroup) {
+      setStore((prev) => {
+        const next = {
+          ...prev,
+          permissionGroups: prev.permissionGroups.map((g) =>
+            g.id === editingGroup.id
+              ? {
+                  ...g,
+                  name: draftName.trim(),
+                  description: draftDesc.trim() || g.description,
+                  permissions: g.isSystem ? g.permissions : draftPerms,
+                }
+              : g,
+          ),
+        };
+        savePlatformSettingsStore(next);
+        return next;
+      });
+      pushToast({ type: 'success', title: `Group "${draftName.trim()}" updated` });
+    } else {
+      const created: PermissionGroup = {
+        id: `grp-${Date.now()}`,
+        name: draftName.trim(),
+        description: draftDesc.trim() || 'Custom role permission group.',
+        createdAt: formatGroupTimestampNow(),
+        permissions: draftPerms,
+      };
+      setStore((prev) => {
+        const next = { ...prev, permissionGroups: [created, ...prev.permissionGroups] };
+        savePlatformSettingsStore(next);
+        return next;
+      });
+      setPage(1);
+      pushToast({ type: 'success', title: `Group "${created.name}" created` });
+    }
+    setGroupModalOpen(false);
   };
 
   const handleDeleteGroup = (g: PermissionGroup) => {
+    setOpenMenuId(null);
     if (g.isSystem) {
       pushToast({ type: 'warning', title: 'Cannot delete system group' });
       return;
     }
-    if ((memberCounts.get(g.id) ?? 0) > 0) {
+    if ((usersByGroup.get(g.id)?.length ?? 0) > 0) {
       pushToast({
         type: 'warning',
         title: 'Group has assigned users',
@@ -551,228 +678,530 @@ export function GroupsView({ language, onBackHome }: ViewProps) {
       return;
     }
     setStore((prev) => {
-      const remaining = prev.permissionGroups.filter((item) => item.id !== g.id);
-      const next = { ...prev, permissionGroups: remaining };
+      const next = {
+        ...prev,
+        permissionGroups: prev.permissionGroups.filter((item) => item.id !== g.id),
+      };
       savePlatformSettingsStore(next);
-      if (selectedId === g.id && remaining[0]) {
-        setSelectedId(remaining[0].id);
-      }
       return next;
     });
     pushToast({ type: 'success', title: `Group "${g.name}" deleted` });
   };
 
+  const modalMemberCount = editingGroup ? usersByGroup.get(editingGroup.id)?.length ?? 0 : 0;
+
   return (
-    <div className="max-w-[1200px] mx-auto space-y-5">
-      <PageHeader
-        title={isAr ? 'المجموعات والصلاحيات' : 'Groups'}
-        breadcrumb={['Home', 'Settings', 'Users & Groups', isAr ? 'المجموعات' : 'Groups']}
-        onBreadcrumbClick={(c) => {
-          if (c === 'Home') onBackHome();
-        }}
-        primaryAction={{
-          label: isAr ? 'مجموعة جديدة' : '+ New Group',
-          onClick: () => setCreateOpen(true),
-        }}
-      />
-      <p className="text-xs text-[#647494] -mt-3">
-        {isAr
-          ? 'إنشاء مجموعات صلاحيات مبنية على الأدوار عبر جميع وحدات المنصة.'
-          : 'Configure role-based View, Edit, and Delete permissions across platform modules.'}
-      </p>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Groups List */}
-        <div className="lg:col-span-4 space-y-2.5">
-          {store.permissionGroups.map((g) => {
-            const active = activeGroup?.id === g.id;
-            const count = memberCounts.get(g.id) ?? 0;
-            return (
-              <div
-                key={g.id}
-                onClick={() => setSelectedId(g.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') setSelectedId(g.id);
-                }}
-                className={`rounded-xl p-4 border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-[#001036] text-white border-[#001036]'
-                    : 'bg-white text-[#001036] border-[#dce3ef] hover:border-[#001036]/35'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold truncate">{g.name}</h3>
-                      {g.isSystem && (
-                        <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                            active
-                              ? 'bg-[#7bfa00] text-[#001036]'
-                              : 'bg-[#eef3fb] text-[#001036]'
-                          }`}
-                        >
-                          <Lock className="w-2.5 h-2.5" />
-                          System
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className={`text-xs mt-1 leading-relaxed ${
-                        active ? 'text-white/75' : 'text-[#647494]'
-                      }`}
-                    >
-                      {g.description}
-                    </p>
-                  </div>
-
-                  {!g.isSystem && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteGroup(g);
-                      }}
-                      title="Delete group"
-                      className={`w-7 h-7 rounded-md inline-flex items-center justify-center shrink-0 cursor-pointer ${
-                        active
-                          ? 'text-white/70 hover:text-white hover:bg-white/10'
-                          : 'text-[#dc2626] hover:bg-[#fee2e2]'
-                      }`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-                <p
-                  className={`text-[11px] font-semibold mt-3 tabular-nums ${
-                    active ? 'text-[#7bfa00]' : 'text-[#52658a]'
-                  }`}
-                >
-                  {count} {count === 1 ? 'assigned user' : 'assigned users'}
-                </p>
-              </div>
-            );
-          })}
+    <div className="max-w-[1320px] mx-auto space-y-5">
+      {/* Header matching reference */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="app-display text-2xl font-bold text-[#001036] tracking-tight truncate">
+            {isAr ? 'المجموعات' : 'Groups'}
+          </h1>
+          <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-[#647494] mt-0.5">
+            <button type="button" onClick={onBackHome} className="hover:text-[#001036] cursor-pointer">
+              {isAr ? 'لوحة التحكم' : 'Dashboard'}
+            </button>
+            <span aria-hidden="true">-</span>
+            <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
+            <span aria-hidden="true">-</span>
+            <span>{isAr ? 'المستخدمون والمجموعات' : 'Users & Groups'}</span>
+            <span aria-hidden="true">-</span>
+            <span className="text-[#001036] font-medium">{isAr ? 'المجموعات' : 'Groups'}</span>
+          </nav>
         </div>
 
-        {/* Permission Matrix */}
-        <div className="lg:col-span-8 rounded-xl bg-white border border-[#dce3ef] overflow-hidden">
-          {activeGroup && (
-            <>
-              <div className="px-5 py-4 border-b border-[#e8edf5] flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-bold text-[#001036]">
-                    {activeGroup.name} — {isAr ? 'مصفوفة الصلاحيات' : 'Permission Matrix'}
-                  </h2>
-                  <p className="text-xs text-[#647494] mt-0.5">
-                    {activeGroup.isSystem
-                      ? 'System administrator permissions are locked to preserve platform access.'
-                      : 'Changes are saved automatically to this workspace.'}
-                  </p>
-                </div>
-                {activeGroup.isSystem && (
-                  <Lock className="w-4 h-4 text-[#647494] shrink-0" />
-                )}
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="relative" ref={learnRef}>
+            <button
+              type="button"
+              onClick={() => setLearnOpen((v) => !v)}
+              aria-expanded={learnOpen}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[#dce3ef] bg-[#f1f5fc] hover:bg-[#e7edf8] text-xs font-medium text-[#001036] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+              {isAr ? 'تعلم' : 'Learn'}
+              <ChevronDown className="w-3.5 h-3.5 text-[#52658a]" aria-hidden="true" />
+            </button>
+            {learnOpen && (
+              <div className="absolute end-0 mt-1.5 w-72 rounded-xl bg-white border border-[#dce3ef] shadow-[0_18px_40px_-14px_rgba(0,16,54,0.22)] py-1.5 z-40">
+                <p className="px-3.5 py-1.5 text-[11px] font-semibold text-[#647494]">
+                  {isAr ? 'الأدلة والتوثيق' : 'Guides & documentation'}
+                </p>
+                {GROUPS_LEARN_LINKS.map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => {
+                      setLearnOpen(false);
+                      pushToast({
+                        type: 'info',
+                        title: topic,
+                        description: 'Guide summary opened in workspace documentation.',
+                      });
+                    }}
+                    className="w-full text-start flex items-start gap-2.5 px-3.5 py-2 text-xs text-[#001036] hover:bg-[#f4f7fc] transition-colors cursor-pointer"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 mt-0.5 text-[#52658a] shrink-0" aria-hidden="true" />
+                    <span>{topic}</span>
+                  </button>
+                ))}
               </div>
+            )}
+          </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-start border-collapse">
-                  <thead>
-                    <tr className="bg-[#f4f7fc] border-b border-[#dce3ef] text-[11px] font-semibold uppercase tracking-wide text-[#52658a]">
-                      <th className="py-3 px-5 text-start">{isAr ? 'الوحدة' : 'Module'}</th>
-                      <th className="py-3 px-4 text-center">{isAr ? 'عرض' : 'View'}</th>
-                      <th className="py-3 px-4 text-center">{isAr ? 'تعديل' : 'Edit'}</th>
-                      <th className="py-3 px-4 text-center">{isAr ? 'حذف' : 'Delete'}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#eef2f8] text-xs">
-                    {MODULE_KEYS.map((modKey) => {
-                      const perm = activeGroup.permissions[modKey];
-                      return (
-                        <tr key={modKey} className="hover:bg-[#f8fafc]">
-                          <td className="py-3 px-5 font-semibold text-[#001036]">
-                            {PERMISSION_MODULE_LABELS[modKey]}
-                          </td>
-                          {(['view', 'edit', 'delete'] as const).map((action) => {
-                            const checked = Boolean(perm?.[action]);
-                            return (
-                              <td key={action} className="py-3 px-4 text-center">
-                                <button
-                                  type="button"
-                                  onClick={() => togglePermission(modKey, action)}
-                                  aria-label={`${PERMISSION_MODULE_LABELS[modKey]} ${action}`}
-                                  aria-pressed={checked}
-                                  className={`w-6 h-6 rounded-md inline-flex items-center justify-center border transition-colors cursor-pointer ${
-                                    checked
-                                      ? 'bg-[#001036] border-[#001036] text-[#7bfa00]'
-                                      : 'bg-white border-[#cbd5e1] text-transparent hover:border-[#001036]'
-                                  } ${activeGroup.isSystem ? 'opacity-80' : ''}`}
-                                >
-                                  <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                                </button>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+          <span className="w-px h-6 bg-[#dce3ef] mx-0.5" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={openCreateGroupModal}
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#001036] text-[#7bfa00] text-xs font-semibold hover:bg-[#0b1f4d] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            {isAr ? 'جديد' : 'New'}
+          </button>
         </div>
       </div>
 
-      {/* Create Group Modal */}
-      <AppModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="New Permission Group"
-        description="Create a custom role group and toggle its module permissions."
-      >
-        <form onSubmit={handleCreateGroup} className="space-y-4">
-          <label className="block">
-            <span className="text-[11px] font-semibold text-[#475569] block mb-1">Group name *</span>
-            <input
-              type="text"
-              required
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Regional Support Agent"
-              className="w-full h-9 px-3 rounded-lg border border-[#dce3ef] text-xs"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[11px] font-semibold text-[#475569] block mb-1">Description</span>
-            <textarea
-              rows={2}
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="Brief summary of responsibilities..."
-              className="w-full px-3 py-2 rounded-lg border border-[#dce3ef] text-xs"
-            />
-          </label>
-          <div className="flex items-center justify-end gap-2 pt-2">
+      {/* Main Table Card */}
+      <div className="rounded-xl bg-white border border-[#dce3ef] overflow-visible">
+        {/* Filter Chip Bar */}
+        <div className="px-5 py-3.5 border-b border-[#eef2f9] flex flex-wrap items-center gap-2">
+          <div className="relative" ref={filterRef}>
             <button
               type="button"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => {
+                setNameFilterDraft(nameFilter);
+                setNameFilterOpen((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                nameFilter
+                  ? 'border-[#001036]/30 bg-[#eef3fb] text-[#001036]'
+                  : 'border-[#dce3ef] bg-white hover:bg-[#f8fafd] text-[#475569]'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5 text-[#647494]" />
+              <span>{nameFilter ? `${isAr ? 'الاسم' : 'Name'}: ${nameFilter}` : isAr ? 'الاسم' : 'Name'}</span>
+              {nameFilter && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setNameFilter('');
+                    setNameFilterDraft('');
+                    setPage(1);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.stopPropagation();
+                      setNameFilter('');
+                      setNameFilterDraft('');
+                      setPage(1);
+                    }
+                  }}
+                  className="ms-0.5 text-[#647494] hover:text-[#001036]"
+                >
+                  <X className="w-3 h-3" />
+                </span>
+              )}
+            </button>
+
+            {nameFilterOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setNameFilter(nameFilterDraft.trim());
+                  setPage(1);
+                  setNameFilterOpen(false);
+                }}
+                className="absolute start-0 mt-1.5 w-64 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.2)] p-3 z-30 space-y-2.5"
+              >
+                <label className="block">
+                  <span className="text-[11px] font-semibold text-[#52658a] block mb-1">
+                    {isAr ? 'تصفية حسب الاسم' : 'Filter by group name'}
+                  </span>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={nameFilterDraft}
+                    onChange={(e) => setNameFilterDraft(e.target.value)}
+                    placeholder={isAr ? 'ابحث باسم المجموعة...' : 'e.g. Dispatcher Lead'}
+                    className="w-full h-8 px-2.5 rounded-lg border border-[#cfd8e8] text-xs focus:outline-none focus:border-[#001036]"
+                  />
+                </label>
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameFilter('');
+                      setNameFilterDraft('');
+                      setPage(1);
+                      setNameFilterOpen(false);
+                    }}
+                    className="h-7 px-2.5 rounded-md text-[11px] font-medium text-[#647494] hover:bg-[#f4f7fc] cursor-pointer"
+                  >
+                    {isAr ? 'مسح' : 'Clear'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-7 px-3 rounded-md bg-[#001036] text-[#7bfa00] text-[11px] font-semibold cursor-pointer"
+                  >
+                    {isAr ? 'تطبيق' : 'Apply'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-start border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#e8edf5] bg-[#f8fafd] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#52658a]">
+                <th className="px-6 py-3.5 text-start">{isAr ? 'الاسم' : 'NAME'}</th>
+                <th className="px-6 py-3.5 text-start">
+                  <button
+                    type="button"
+                    onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
+                    className="inline-flex items-center gap-1 uppercase tracking-[0.06em] hover:text-[#001036] cursor-pointer"
+                  >
+                    {isAr ? 'تاريخ الإنشاء' : 'CREATED AT'}
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        sortDir === 'asc' ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </th>
+                <th className="px-6 py-3.5 text-start">
+                  {isAr ? 'مستخدمو المجموعة' : 'USERS OF THIS GROUP'}
+                </th>
+                <th className="px-6 py-3.5 text-end">{isAr ? 'إجراء' : 'ACTION'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#eef2f9]">
+              {pagedGroups.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-6 py-12 text-center text-xs text-[#647494]">
+                    {isAr ? 'لا توجد بيانات متاحة في الجدول' : 'No data available in table'}
+                  </td>
+                </tr>
+              ) : (
+                pagedGroups.map((g) => {
+                  const { date, time } = splitTimestamp(g.createdAt);
+                  const assignedUsers = usersByGroup.get(g.id) ?? [];
+                  const isMenuOpen = openMenuId === g.id;
+                  return (
+                    <tr key={g.id} className="hover:bg-[#f8fafd] transition-colors">
+                      <td className="px-6 py-4">
+                        <span className="font-medium text-[#001036] text-[13px]">{g.name}</span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="leading-snug">
+                          <span className="block text-xs font-semibold text-[#1d63ed] tabular-nums">
+                            {date}
+                          </span>
+                          {time && (
+                            <span className="block text-[11px] text-[#647494] tabular-nums mt-0.5">
+                              {time}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <button
+                          type="button"
+                          onClick={() => setMembersGroup(g)}
+                          title={`${assignedUsers.length} ${assignedUsers.length === 1 ? 'user' : 'users'} assigned`}
+                          className="relative inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#52658a] hover:text-[#001036] transition-colors cursor-pointer"
+                        >
+                          <UserCheck className="w-4 h-4" />
+                          {assignedUsers.length > 0 && (
+                            <span className="absolute -top-1 -end-1 min-w-[16px] h-4 px-1 rounded-full bg-[#001036] text-[#7bfa00] text-[9.5px] font-bold inline-flex items-center justify-center tabular-nums">
+                              {assignedUsers.length}
+                            </span>
+                          )}
+                        </button>
+                      </td>
+                      <td className="px-6 py-4 text-end relative">
+                        {g.isSystem ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditGroupModal(g)}
+                            title={isAr ? 'مجموعة نظام مقفلة (عرض الصلاحيات)' : 'System group locked (click to view permissions)'}
+                            className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-[#f1f5f9] border border-[#e2e8f0] text-[#94a3b8] hover:text-[#52658a] transition-colors cursor-pointer"
+                          >
+                            <Lock className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <div className="inline-block" ref={isMenuOpen ? menuRef : undefined}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenMenuId((cur) => (cur === g.id ? null : g.id))}
+                              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[#e3e9f4] bg-[#f8fafd] hover:bg-[#eef3fb] text-xs font-medium text-[#001036] cursor-pointer transition-colors"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5 text-[#52658a]" />
+                              {isAr ? 'إجراءات' : 'Actions'}
+                            </button>
+                            {isMenuOpen && (
+                              <div className="absolute end-6 mt-1 w-40 rounded-xl bg-white border border-[#dce3ef] shadow-[0_14px_32px_-12px_rgba(0,16,54,0.22)] py-1 z-30 text-start">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditGroupModal(g)}
+                                  className="w-full px-3 py-2 text-xs text-[#001036] hover:bg-[#f4f7fc] flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5 text-[#52658a]" />
+                                  {isAr ? 'تعديل' : 'Edit'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteGroup(g)}
+                                  className="w-full px-3 py-2 text-xs text-red-700 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  {isAr ? 'حذف' : 'Delete'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          total={filteredGroups.length}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
+      </div>
+
+      {/* Create / Edit Group Popup with Permission Matrix */}
+      <AppModal
+        open={groupModalOpen}
+        onClose={() => setGroupModalOpen(false)}
+        title={
+          editingGroup
+            ? editingGroup.isSystem
+              ? `${editingGroup.name} (${isAr ? 'مجموعة النظام' : 'System Group'})`
+              : isAr
+              ? `تعديل المجموعة: ${editingGroup.name}`
+              : `Edit Group — ${editingGroup.name}`
+            : isAr
+            ? 'مجموعة صلاحيات جديدة'
+            : 'New Group'
+        }
+        description={
+          editingGroup?.isSystem
+            ? isAr
+              ? 'صلاحيات مدير النظام مقفلة للحفاظ على الوصول الكامل للمنصة.'
+              : 'System administrator permissions are locked to preserve full platform access.'
+            : isAr
+            ? 'حدد اسم المجموعة واختر صلاحيات العرض والتعديل والحذف لكل وحدة.'
+            : 'Define the group details and assign View, Edit, and Delete access per module.'
+        }
+        size="lg"
+      >
+        <form onSubmit={handleSaveGroup} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <label className="block">
+              <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                {isAr ? 'الاسم' : 'Name'}
+                <span className="text-red-500 ms-1">*</span>
+              </span>
+              <input
+                type="text"
+                required
+                disabled={Boolean(editingGroup?.isSystem)}
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                placeholder={isAr ? 'مثال: دعم العمليات' : 'e.g. Regional Support Agent'}
+                className="w-full h-9 px-3 rounded-lg border border-[#cfd8e8] text-xs bg-white disabled:bg-[#f8fafd] disabled:text-[#647494] focus:outline-none focus:border-[#001036]"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-semibold text-[#001036] block mb-1.5">
+                {isAr ? 'الوصف' : 'Description'}
+              </span>
+              <input
+                type="text"
+                disabled={Boolean(editingGroup?.isSystem)}
+                value={draftDesc}
+                onChange={(e) => setDraftDesc(e.target.value)}
+                placeholder={isAr ? 'ملخص مختصر لمسؤوليات المجموعة...' : 'Brief summary of responsibilities...'}
+                className="w-full h-9 px-3 rounded-lg border border-[#cfd8e8] text-xs bg-white disabled:bg-[#f8fafd] disabled:text-[#647494] focus:outline-none focus:border-[#001036]"
+              />
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-[#dce3ef] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#f8fafd] border-b border-[#e8edf5] flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#001036]">
+                {isAr ? 'صلاحيات الوحدات' : 'Permissions Matrix'}
+                {editingGroup && (
+                  <span className="ms-2 text-[11px] font-normal text-[#647494]">
+                    ({modalMemberCount} {modalMemberCount === 1 ? 'user' : 'users'})
+                  </span>
+                )}
+              </span>
+              {!editingGroup?.isSystem && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAllDraftPerms(true)}
+                    className="font-semibold text-[#001036] hover:underline cursor-pointer"
+                  >
+                    {isAr ? 'تحديد الكل' : 'Select all'}
+                  </button>
+                  <span className="text-[#cbd5e1]">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setAllDraftPerms(false)}
+                    className="font-medium text-[#647494] hover:text-[#001036] cursor-pointer"
+                  >
+                    {isAr ? 'مسح الكل' : 'Clear all'}
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-start border-collapse text-xs">
+                <thead className="sticky top-0 bg-white border-b border-[#eef2f9] text-[10.5px] font-semibold uppercase tracking-wide text-[#52658a]">
+                  <tr>
+                    <th className="py-2.5 px-4 text-start">{isAr ? 'الوحدة' : 'Module'}</th>
+                    <th className="py-2.5 px-3 text-center">{isAr ? 'عرض' : 'View'}</th>
+                    <th className="py-2.5 px-3 text-center">{isAr ? 'تعديل' : 'Edit'}</th>
+                    <th className="py-2.5 px-3 text-center">{isAr ? 'حذف' : 'Delete'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#eef2f8]">
+                  {MODULE_KEYS.map((modKey) => {
+                    const perm = draftPerms[modKey];
+                    return (
+                      <tr key={modKey} className="hover:bg-[#f8fafc]">
+                        <td className="py-2.5 px-4 font-medium text-[#001036]">
+                          {PERMISSION_MODULE_LABELS[modKey]}
+                        </td>
+                        {(['view', 'edit', 'delete'] as const).map((action) => {
+                          const checked = Boolean(perm?.[action]);
+                          return (
+                            <td key={action} className="py-2.5 px-3 text-center">
+                              <button
+                                type="button"
+                                disabled={Boolean(editingGroup?.isSystem)}
+                                onClick={() => toggleDraftPerm(modKey, action)}
+                                aria-label={`${PERMISSION_MODULE_LABELS[modKey]} ${action}`}
+                                aria-pressed={checked}
+                                className={`w-5 h-5 rounded inline-flex items-center justify-center border transition-colors ${
+                                  editingGroup?.isSystem ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                                } ${
+                                  checked
+                                    ? 'bg-[#001036] border-[#001036] text-[#7bfa00]'
+                                    : 'bg-white border-[#cbd5e1] text-transparent hover:border-[#001036]'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" strokeWidth={3} />
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#eef2f9]">
+            <button
+              type="button"
+              onClick={() => setGroupModalOpen(false)}
               className="h-9 px-4 rounded-lg border border-[#dce3ef] text-xs font-semibold text-[#475569] hover:bg-[#f4f7fc] cursor-pointer"
             >
-              Cancel
+              {editingGroup?.isSystem ? (isAr ? 'إغلاق' : 'Close') : isAr ? 'إلغاء' : 'Cancel'}
             </button>
-            <button
-              type="submit"
-              className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Create Group
-            </button>
+            {!editingGroup?.isSystem && (
+              <button
+                type="submit"
+                className="h-9 px-4 rounded-lg bg-[#001036] hover:bg-[#0b1f54] text-[#7bfa00] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {editingGroup
+                  ? isAr
+                    ? 'حفظ التغييرات'
+                    : 'Save Changes'
+                  : isAr
+                  ? 'إنشاء المجموعة'
+                  : 'Create Group'}
+              </button>
+            )}
           </div>
         </form>
+      </AppModal>
+
+      {/* Users of this Group Popup */}
+      <AppModal
+        open={Boolean(membersGroup)}
+        onClose={() => setMembersGroup(null)}
+        title={
+          membersGroup
+            ? isAr
+              ? `مستخدمو مجموعة: ${membersGroup.name}`
+              : `Users in "${membersGroup.name}"`
+            : ''
+        }
+        description={
+          isAr
+            ? 'قائمة المشغلين المعينين حالياً لهذه المجموعة.'
+            : 'Console operators currently assigned to this permission group.'
+        }
+      >
+        {membersGroup && (() => {
+          const members = usersByGroup.get(membersGroup.id) ?? [];
+          if (members.length === 0) {
+            return (
+              <div className="py-8 text-center text-xs text-[#647494]">
+                {isAr
+                  ? 'لا يوجد مستخدمون معينون لهذه المجموعة حالياً.'
+                  : 'No users are currently assigned to this group.'}
+              </div>
+            );
+          }
+          return (
+            <div className="divide-y divide-[#eef2f9]">
+              {members.map((u) => (
+                <div key={u.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#001036] truncate">{u.name}</p>
+                    <p className="text-[11px] text-[#647494] truncate">{u.email}</p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold shrink-0 ${
+                      u.active
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {u.active ? (isAr ? 'نشط' : 'Active') : isAr ? 'معطل' : 'Disabled'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </AppModal>
     </div>
   );

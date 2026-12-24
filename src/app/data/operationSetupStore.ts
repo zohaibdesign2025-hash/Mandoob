@@ -134,11 +134,15 @@ export interface ShipmentLabelConfig {
   size: LabelSize;
   barcodeKey: LabelBarcodeKey;
   showLogo: boolean;
+  showCustomerPhone: boolean;
+  showSenderName: boolean;
+  showSenderPhone: boolean;
   showCustomerName: boolean;
   showDropoffPhone: boolean;
   showAddressDetails: boolean;
   showPickupInfo: boolean;
   showCodBadge: boolean;
+  showPrice: boolean;
   showServiceVehicle: boolean;
   showNotes: boolean;
   showQrTracking: boolean;
@@ -171,6 +175,7 @@ export interface WarehouseConfig {
   coords: { x: number; y: number };
   isPrimaryHub: boolean;
   active: boolean;
+  createdAt?: string;
 }
 
 export interface OperationSetupStoreData {
@@ -490,11 +495,15 @@ const DEFAULT_SHIPMENT_LABEL: ShipmentLabelConfig = {
   size: '4x6"',
   barcodeKey: 'Order Code',
   showLogo: true,
+  showCustomerPhone: true,
+  showSenderName: true,
+  showSenderPhone: true,
   showCustomerName: true,
   showDropoffPhone: true,
   showAddressDetails: true,
   showPickupInfo: true,
   showCodBadge: true,
+  showPrice: true,
   showServiceVehicle: true,
   showNotes: true,
   showQrTracking: true,
@@ -566,6 +575,7 @@ const DEFAULT_WAREHOUSES: WarehouseConfig[] = [
     coords: { x: 445, y: 365 },
     isPrimaryHub: true,
     active: true,
+    createdAt: '2025/05/03 11:20:17 PM',
   },
   {
     id: 'wh-muharraq',
@@ -580,6 +590,7 @@ const DEFAULT_WAREHOUSES: WarehouseConfig[] = [
     coords: { x: 645, y: 165 },
     isPrimaryHub: false,
     active: true,
+    createdAt: '2025/08/14 09:42:05 AM',
   },
   {
     id: 'wh-sitra',
@@ -594,6 +605,7 @@ const DEFAULT_WAREHOUSES: WarehouseConfig[] = [
     coords: { x: 615, y: 395 },
     isPrimaryHub: false,
     active: true,
+    createdAt: '2026/01/22 02:15:33 PM',
   },
 ];
 
